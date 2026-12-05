@@ -114,6 +114,7 @@ flowchart LR
 
 | 版 | 内容 | 控え（リポジトリ内のフォルダ） |
 | --- | --- | --- |
+| 第6版 v6.15（2026-12-05） | 記事一覧の並び順: ステータス順（未設定→執筆中→確認中→投稿待ち→予約済み→投稿済み）、同じステータスの中は投稿日時の新しい順（無いものは上） | versions/v6.15 |
 | 第6版 v6.14（2026-12-05） | 公開リポジトリ化に合わせ、設定ファイルのマスターのメールアドレスをハッシュ（sha256:…）で書けるように。履歴を整理し、控えは versions/ に一本化 | versions/v6.14 |
 | 第6版 v6.13（2026-10-29） | JSON（名簿・予約キュー・個人設定）を非公開の保存先フォルダへ集約。名簿はファイルだけを閲覧共有 | versions/v6.13 |
 | 第6版 v6.12（2026-10-28） | 一覧の投稿済みの記事に「note」ボタン（note の記事へジャンプ） | versions/v6.12 |
@@ -133,7 +134,7 @@ flowchart LR
 | 第4版 v4 | 画面で編集 | versions/v4 |
 | 第3版 v3 | Google Drive ポータル | versions/v3 |
 
-- 控えはサイトの中にあります（v3〜v5 も versions/ に置いています）: https://unicov-jp.github.io/md2pdf/versions/v6.14/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.13/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.12/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.11/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.10/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.9/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.8/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.7/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.6/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.5/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.4/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.3/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.2/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.1/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.0/ （そのまま開いて使えます）
+- 控えはサイトの中にあります（v3〜v5 も versions/ に置いています）: https://unicov-jp.github.io/md2pdf/versions/v6.15/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.14/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.13/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.12/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.11/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.10/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.9/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.8/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.7/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.6/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.5/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.4/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.3/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.2/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.1/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.0/ （そのまま開いて使えます）
 - 公開版をある版に戻すには、その版の `index.html` と `md2pdf-config.json` を最上位に上書きして main に反映します。
   例: `cp versions/v6.13/index.html versions/v6.13/md2pdf-config.json . && git commit -am "v6.13 に戻す" && git push origin main`
 - 新しい版を出すときは、`versions/vX.Y/` に控えを作り、この表に1行足します。
@@ -158,6 +159,7 @@ flowchart LR
 - ステータス: 未設定／執筆中／確認中／投稿待ち／予約済み／投稿済み。予約投稿をセットすると「予約済み」、すぐに投稿・上書きは「投稿待ち」、投稿が終わると「投稿済み」（下書き保存では変えません）。
 - 予約投稿の起動: GitHub の定期実行は遅れたり飛ばされたりするため、予約時刻の8分前に md2pdf が投稿ツールを mode=run で起動します（投稿ツールは10分先まで先読みし、時刻まで待って公開）。予約時刻が8分以内・過ぎている（2時間以内）ときは登録と同時に起動。md2pdf を開いている間に行い、閉じていた場合は次に開いたとき（予約から2時間以内）か、定期確認で公開します。
 - 一覧の「note」ボタン: 投稿済みの記事は、ステータスの左の「note」ボタンを押すと note の記事を新しいタブで開きます（投稿済み以外はグレーで押せません）（URL はファイルの appProperties md2pdfNoteUrl に記録。クライアントにも出ます）。
+- 記事一覧の並び順: ステータス順（未設定→執筆中→確認中→投稿待ち→予約済み→投稿済み）。同じステータスの中は、note の投稿日時が無い記事を上にファイル名順、その下に投稿日時の新しい順（古いものほど下）。投稿日時はファイルの appProperties md2pdfPostedAt に記録（マスターの画面で予約キューの Posted At から反映）。
 - 投稿方法: 予約投稿（日時指定）／通常投稿（次の確認で公開）／下書き保存／投稿済みの記事を上書き。下書き保存以外は記事のステータスを「投稿待ち」にします。
 
 ## データ（JSON）の保存先（第6版 v6.13）

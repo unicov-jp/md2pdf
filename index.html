@@ -2711,7 +2711,8 @@ function greet(name) {
       id: f.id, name: f.name, modifiedTime: f.modifiedTime || '', size: f.size, version: f.version || '',
       webViewLink: f.webViewLink || '', lastModifiedBy: (f.lastModifyingUser && f.lastModifyingUser.displayName) || '',
       status: (f.appProperties && f.appProperties.md2pdfStatus) || '',
-      noteUrl: (f.appProperties && f.appProperties.md2pdfNoteUrl) || ''   // 投稿した note 記事の URL
+      noteUrl: (f.appProperties && f.appProperties.md2pdfNoteUrl) || '',   // 投稿した note 記事の URL
+      postedAt: (f.appProperties && f.appProperties.md2pdfPostedAt) || ''   // note に投稿した日時（yyyy/mm/dd HH:MM:SS）
     };
   }
   // 記事ごとのサブフォルダ（1階層）の .md も一覧に出す。images・99.（古い版置き場）などは除く
@@ -2749,9 +2750,10 @@ function greet(name) {
       .then(function (r) { return r.json(); });
   }
   // ステータスと note の URL をまとめて書く（チームで共有）
-  function driveSetNoteProps(id, st, url) {
+  function driveSetNoteProps(id, st, url, postedAt) {
     var ap = { md2pdfStatus: st || null };
     if (url !== undefined) ap.md2pdfNoteUrl = url || null;
+    if (postedAt !== undefined) ap.md2pdfPostedAt = postedAt || null;
     return driveFetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id) + '?supportsAllDrives=true&fields=id,appProperties',
       { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ appProperties: ap }) })
       .then(function (r) { return r.json(); });
@@ -2945,7 +2947,7 @@ function greet(name) {
           g.files.forEach(function (x) { x.status = x.id === f.id ? v : x.status; });
           if (lib.current && lib.current.id === f.id) lib.current.status = v;
           stv = v;
-          if (libStFilterEl.value) libRenderList(); else libStFilterSync(libGroups());   // 絞り込み中なら一覧を出し直す
+          libRenderList();   // ステータス順に並べ直す（絞り込み中ならその条件で出し直す）
           setStatus('ステータスを「' + stSel.options[stSel.selectedIndex].text + '」にしました: ' + g.title);
         }).catch(function (err) {
           stSel.value = old; stSel.setAttribute('data-st', old);
@@ -4718,10 +4720,31 @@ function greet(name) {
       map[t].files.push(f);
       if (fileNewerThan(f, map[t].newest)) map[t].newest = f;
     });
-    return order.map(function (t) {
+    var groups = order.map(function (t, i) {
       map[t].files.sort(function (a, b) { return fileNewerThan(a, b) ? -1 : 1; });
+      map[t].idx = i;
+      // 投稿日時: そのタイトルのファイルのうち、いちばん新しい投稿日時
+      map[t].postedAt = map[t].files.reduce(function (m, f) { return npAtKey(f.postedAt) > m ? npAtKey(f.postedAt) : m; }, '');
       return map[t];
     });
+    // 並び順: ステータス順（未設定→執筆中→確認中→投稿待ち→予約済み→投稿済み）、
+    // 同じステータスの中は、投稿日時が無いものを上（ファイル名順）、その下に投稿日時の新しい順（古いものほど下）
+    var ST_ORDER = { '': 0, draft: 1, review: 2, ready: 3, scheduled: 4, posted: 5 };
+    groups.forEach(function (g) { var st = groupStatus(g); g.stRank = ST_ORDER[st] !== undefined ? ST_ORDER[st] : 0; });
+    groups.sort(function (a, b) {
+      if (a.stRank !== b.stRank) return a.stRank - b.stRank;
+      if (!a.postedAt !== !b.postedAt) return a.postedAt ? 1 : -1;
+      if (a.postedAt !== b.postedAt) return a.postedAt > b.postedAt ? -1 : 1;
+      return a.idx - b.idx;
+    });
+    return groups;
+  }
+  // "2026/10/28 5:47:00" などを比べられる形（20261028054700）にする
+  function npAtKey(v) {
+    var m = /(\d{4})\D(\d{1,2})\D(\d{1,2})(?:\D+(\d{1,2}):(\d{2})(?::(\d{2}))?)?/.exec(String(v || ''));
+    if (!m) return '';
+    var p = function (x) { return ('0' + (x || '0')).slice(-2); };
+    return m[1] + p(m[2]) + p(m[3]) + p(m[4]) + p(m[5]) + p(m[6]);
   }
   function libMergeVersions(cur, revs) {
     var title = fileTitle(cur.name);
@@ -5206,7 +5229,7 @@ function greet(name) {
     return driveFindInFolder(NOTE_QUEUE_FILE, driveCfg.folderId).then(function (id) {
       if (!id) return 0;
       return npQueueLoad().then(function (q) {
-        var want = {}, urls = {};
+        var want = {}, urls = {}, ats = {};
         var rowsQ = q.data.sheets['予約表'].slice(1);
         npChgQ = (q.data.md2pdfChanges && typeof q.data.md2pdfChanges === 'object') ? q.data.md2pdfChanges : {};
         var byFile = {};
@@ -5227,7 +5250,7 @@ function greet(name) {
         rowsQ.forEach(function (r) {
           var fid = npFileIdOf(r && r[4]);
           if (!fid || r[8] === 'Disable') return;
-          if (r[9] === 'Posted' || r[7] === '投稿済み') { want[fid] = 'posted'; if (r[11]) urls[fid] = r[11]; }
+          if (r[9] === 'Posted' || r[7] === '投稿済み') { want[fid] = 'posted'; if (r[11]) urls[fid] = r[11]; if (r[10]) ats[fid] = String(r[10]); }
           else if (r[9] === 'Scheduled' && want[fid] !== 'posted') want[fid] = 'scheduled';
         });
         var jobs = [];
@@ -5235,9 +5258,12 @@ function greet(name) {
           var st = want[f.id];
           var url = urls[f.id] || '';
           var urlNew = st === 'posted' && url && f.noteUrl !== url;   // 投稿済みの記事の note URL（一覧のジャンプ用）
-          if (!st || ((f.status === st || f.status === 'posted') && !urlNew)) return;
+          var at = ats[f.id] || '';
+          var atNew = st === 'posted' && at && f.postedAt !== at;     // 投稿日時（一覧の並び順用）
+          if (!st || ((f.status === st || f.status === 'posted') && !urlNew && !atNew)) return;
           var put = f.status === 'posted' ? 'posted' : st;
-          jobs.push(driveSetNoteProps(f.id, put, urlNew ? url : undefined).then(function () {
+          jobs.push(driveSetNoteProps(f.id, put, urlNew ? url : undefined, atNew ? at : undefined).then(function () {
+            if (atNew) { f.postedAt = at; if (lib.current && lib.current.id === f.id) lib.current.postedAt = at; }
             var changed = f.status !== put;
             f.status = put;
             if (urlNew) f.noteUrl = url;
