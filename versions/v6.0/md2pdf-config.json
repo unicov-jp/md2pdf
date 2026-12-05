@@ -1,0 +1,10 @@
+{
+  "clientId": "837211791498-sbodu7bpaa0lhmf6akfgv1q03s033e7u.apps.googleusercontent.com",
+  "scope": "full",
+  "folderId": "1eXmBHKPk3YVYElaBTygAGe6DYy-Fk_B7",
+  "folderName": "Markdown to PDF",
+  "masters": [
+    "sha256:0ce315ad21fc3faef3d3bc141657e14a037dc1edad5c11a9ba8005fc18fe1880"
+  ],
+  "gcpProject": "ecom-md2pdf"
+}
