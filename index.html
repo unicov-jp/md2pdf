@@ -1735,7 +1735,7 @@ function greet(name) {
       else if (act === 'save-md') {
         if (lib.current) libUpdate();   // Google Drive のファイルに上書き
         else { flushAll(); downloadBlob(new Blob([mdEl.value], { type: 'text/markdown;charset=utf-8' }), (getBaseName() || 'document') + '.md'); setStatus('Markdown をダウンロードしました'); }
-      } else if (act === 'save-pdf') document.getElementById('btn-print').click();
+      } else if (act === 'save-pdf') savePdf();
       else if (act === 'save-docx') saveDocx();
     });
   });
@@ -5708,16 +5708,38 @@ function greet(name) {
     if (!docxLoading) docxLoading = loadScript(DOCX_URL).then(function () { return window.docx; }, function (e) { docxLoading = null; throw e; });
     return docxLoading;
   }
+  // 保存の名前: Drive の記事ならファイル名（日付なし）、それ以外は見出し
+  function exportBaseName() { return sanitizeFileName((lib.current ? fileTitle(lib.current.name) : getBaseName()) || 'document'); }
+  // ダウンロードと同時に、Drive の記事と同じフォルダにも保存する（同じ名前があれば上書き。前の内容は Drive の版に残る）
+  function exportBlob(blob, fileName, mime, label) {
+    downloadBlob(blob, fileName);
+    if (!lib.current || !driveReady()) { setStatus(label + 'をダウンロードしました: ' + fileName); return Promise.resolve(); }
+    setStatus(label + 'を Google Drive にも保存中...');
+    var folder = curFolderId();
+    return driveUpload(fileName, blob, mime, folder).then(function (r) {
+      setStatus(label + 'をダウンロードし、Google Drive の記事と同じフォルダにも保存しました' + (r && r.updated ? '（上書き）' : '') + ': ' + fileName);
+    }).catch(function (e) {
+      setStatus(label + 'はダウンロードしましたが、Google Drive には保存できませんでした: ' + ((e && e.message) || e));
+    });
+  }
   function saveDocx() {
     flushAll();
-    var name = (lib.current ? fileTitle(lib.current.name) : getBaseName()) || 'document';
+    var name = exportBaseName();
     setStatus('Word ファイルを作成中...');
     loadDocx().then(function (D) {
       return mdToDocx(D, mdEl.value).then(function (doc) { return D.Packer.toBlob(doc); });
     }).then(function (blob) {
-      downloadBlob(blob, sanitizeFileName(name) + '.docx');
-      setStatus('Word（.docx）をダウンロードしました: ' + name + '.docx');
+      return exportBlob(blob, name + '.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Word（.docx）');
     }).catch(function (e) { setStatus('Word ファイルを作れませんでした: ' + ((e && e.message) || e)); });
+  }
+  function savePdf() {
+    flushAll();
+    applyPageSettings();
+    var name = exportBaseName();
+    setStatus('PDF を作成中...');
+    makePdfBlob().then(function (blob) {
+      return exportBlob(blob, name + '.pdf', 'application/pdf', 'PDF');
+    }).catch(function (e) { setStatus('PDF を作れませんでした: ' + ((e && e.message) || e)); });
   }
   // A4・余白15mm（PDF と同じ）。1mm = 56.7 twip
   var DX_PAGE = { w: 11906, h: 16838, m: 850 };
