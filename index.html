@@ -515,6 +515,7 @@
     <span class="menu-list" hidden>
       <button type="button" data-act="save-md">Markdown（.md）</button>
       <button type="button" data-act="save-pdf">PDF（.pdf）</button>
+      <button type="button" data-act="save-docx">Word（.docx）</button>
     </span>
   </span>
   <button type="button" id="btn-open" title="このパソコンの .md を取り込む（Drive には入れない。入れるときは「一覧に追加」）">開く</button>
@@ -1735,6 +1736,7 @@ function greet(name) {
         if (lib.current) libUpdate();   // Google Drive のファイルに上書き
         else { flushAll(); downloadBlob(new Blob([mdEl.value], { type: 'text/markdown;charset=utf-8' }), (getBaseName() || 'document') + '.md'); setStatus('Markdown をダウンロードしました'); }
       } else if (act === 'save-pdf') document.getElementById('btn-print').click();
+      else if (act === 'save-docx') saveDocx();
     });
   });
   document.addEventListener('click', menuClose);
@@ -5697,6 +5699,228 @@ function greet(name) {
   document.getElementById('np-type').addEventListener('change', function () { npSyncWhen(); npSyncTitle(); });
   document.getElementById('np-date').addEventListener('change', npSyncTitle);
   npDlg.addEventListener('click', function (e) { if (e.target === npDlg) closeNotePost(); });
+
+  /* ---------- Word（.docx）で保存: Markdown を Word の書式（見出し・表・箇条書きなど）に置き換えてダウンロード ---------- */
+  var DOCX_URL = 'https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js';
+  var docxLoading = null;
+  function loadDocx() {
+    if (window.docx && window.docx.Document) return Promise.resolve(window.docx);
+    if (!docxLoading) docxLoading = loadScript(DOCX_URL).then(function () { return window.docx; }, function (e) { docxLoading = null; throw e; });
+    return docxLoading;
+  }
+  function saveDocx() {
+    flushAll();
+    var name = (lib.current ? fileTitle(lib.current.name) : getBaseName()) || 'document';
+    setStatus('Word ファイルを作成中...');
+    loadDocx().then(function (D) {
+      return mdToDocx(D, mdEl.value).then(function (doc) { return D.Packer.toBlob(doc); });
+    }).then(function (blob) {
+      downloadBlob(blob, sanitizeFileName(name) + '.docx');
+      setStatus('Word（.docx）をダウンロードしました: ' + name + '.docx');
+    }).catch(function (e) { setStatus('Word ファイルを作れませんでした: ' + ((e && e.message) || e)); });
+  }
+  // A4・余白15mm（PDF と同じ）。1mm = 56.7 twip
+  var DX_PAGE = { w: 11906, h: 16838, m: 850 };
+  var DX_FONT = { ascii: 'Arial', hAnsi: 'Arial', eastAsia: 'Yu Gothic', cs: 'Arial' };
+  var DX_MONO = { ascii: 'Consolas', hAnsi: 'Consolas', eastAsia: 'MS Gothic', cs: 'Consolas' };
+  function dxDecode(t) {
+    var el = document.createElement('textarea'); el.innerHTML = String(t == null ? '' : t);
+    // 段落内の改行（Markdown のただの改行）は、日本語どうしの間なら詰め、それ以外は空白にする（プレビューと同じ1行扱い）
+    return el.value.replace(/([^\x00-\x7F])\n(?=[^\x00-\x7F])/g, '$1').replace(/\n/g, ' ');
+  }
+  // プレビューに出ている画像（Drive の画像は読み込み済み）からデータを取る
+  function dxImage(D, href) {
+    var imgs = pvEl.querySelectorAll('img'), img = null;
+    for (var i = 0; i < imgs.length; i++) {
+      var a = imgs[i].getAttribute('data-src') || imgs[i].getAttribute('src');
+      if (a === href || imgs[i].getAttribute('src') === href) { img = imgs[i]; break; }
+    }
+    var url = img ? img.src : href;
+    return fetch(url).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); }).then(function (buf) {
+      var w = (img && img.naturalWidth) || 600, h = (img && img.naturalHeight) || 400;
+      var max = 640;   // 本文の幅（約170mm）に収める
+      if (w > max) { h = Math.round(h * max / w); w = max; }
+      return new D.ImageRun({ data: buf, transformation: { width: w, height: h } });
+    }).catch(function () { return null; });
+  }
+  // 文中の書式（太字・斜体・取り消し線・コード・リンク・改行・画像）を Word の文字列に
+  function dxInline(D, tokens, st, jobs) {
+    var out = [];
+    st = st || {};
+    (tokens || []).forEach(function (t) {
+      var run = function (text, extra) {
+        var o = { text: text, bold: !!st.bold, italics: !!st.italics, strike: !!st.strike, font: st.mono ? DX_MONO : undefined };
+        if (st.link) { o.style = 'Hyperlink'; }
+        Object.keys(extra || {}).forEach(function (k) { o[k] = extra[k]; });
+        return new D.TextRun(o);
+      };
+      var sub = function (k) { var n = {}; Object.keys(st).forEach(function (x) { n[x] = st[x]; }); n[k] = true; return n; };
+      switch (t.type) {
+        case 'strong': out = out.concat(dxInline(D, t.tokens, sub('bold'), jobs)); break;
+        case 'em': out = out.concat(dxInline(D, t.tokens, sub('italics'), jobs)); break;
+        case 'del': out = out.concat(dxInline(D, t.tokens, sub('strike'), jobs)); break;
+        case 'codespan': out.push(run(dxDecode(t.text), { font: DX_MONO, shading: { type: D.ShadingType.CLEAR, fill: 'F1F3F5', color: 'auto' } })); break;
+        case 'br': out.push(new D.TextRun({ text: '', break: 1 })); break;
+        case 'link': {
+          var kids = dxInline(D, t.tokens, sub('link'), jobs);
+          if (/^https?:|^mailto:/i.test(t.href || '')) out.push(new D.ExternalHyperlink({ link: t.href, children: kids }));
+          else out = out.concat(kids);
+          break;
+        }
+        case 'image': {
+          var holder = { run: null };
+          jobs.push(dxImage(D, t.href).then(function (r) { holder.run = r || new D.TextRun({ text: '［画像: ' + (t.text || t.href) + '］', color: '888888' }); }));
+          out.push(holder);
+          break;
+        }
+        case 'html': if (/^<br\s*\/?>$/i.test(t.text.trim())) out.push(new D.TextRun({ text: '', break: 1 })); break;
+        case 'text':
+          if (t.tokens && t.tokens.length) out = out.concat(dxInline(D, t.tokens, st, jobs));
+          else out.push(run(dxDecode(t.text)));
+          break;
+        case 'escape': out.push(run(dxDecode(t.text))); break;
+        default: if (t.text) out.push(run(dxDecode(t.text)));
+      }
+    });
+    return out;
+  }
+  function mdToDocx(D, md) {
+    var tokens = marked.lexer(String(md || ''));
+    var jobs = [], numInst = 0;
+    var B = function (color) { return { style: D.BorderStyle.SINGLE, size: 4, color: color || 'BFC5CD' }; };
+    var paras = [];   // 置き場を含む段落の作り方（画像の読み込み後に作る）
+    function P(opts, inl) { paras.push({ opts: opts, inl: inl }); return paras.length - 1; }
+    function block(t, ctx, out) {
+      ctx = ctx || {};
+      switch (t.type) {
+        case 'heading': {
+          var lv = [D.HeadingLevel.HEADING_1, D.HeadingLevel.HEADING_2, D.HeadingLevel.HEADING_3, D.HeadingLevel.HEADING_4, D.HeadingLevel.HEADING_5, D.HeadingLevel.HEADING_6][Math.min(t.depth, 6) - 1];
+          out.push({ p: P({ heading: lv, keepNext: true }, dxInline(D, t.tokens, {}, jobs)) });
+          break;
+        }
+        case 'paragraph':
+          out.push({ p: P(ctx.quote ? { indent: { left: 400 }, border: { left: B('9AA4B2') } } : {}, dxInline(D, t.tokens, {}, jobs)) });
+          break;
+        case 'text':
+          out.push({ p: P(ctx.listOpts || {}, dxInline(D, t.tokens || [{ type: 'text', text: t.text }], {}, jobs)) });
+          break;
+        case 'blockquote':
+          (t.tokens || []).forEach(function (c) { block(c, { quote: true }, out); });
+          break;
+        case 'code':
+          String(t.text || '').split('\n').forEach(function (line) {
+            out.push({ p: P({ shading: { type: D.ShadingType.CLEAR, fill: 'F3F4F6', color: 'auto' }, spacing: { after: 0, line: 260 } },
+              [new D.TextRun({ text: line || ' ', font: DX_MONO, size: 18 })]) });
+          });
+          out.push({ p: P({ spacing: { after: 120 } }, []) });
+          break;
+        case 'hr':
+          out.push({ p: P({ border: { bottom: B('C8CDD3') }, spacing: { after: 200 } }, []) });
+          break;
+        case 'list': {
+          var level = ctx.level || 0;
+          var inst = t.ordered ? ++numInst : 0;
+          (t.items || []).forEach(function (it) {
+            var first = true;
+            (it.tokens || []).forEach(function (c) {
+              if (c.type === 'list') { block(c, { level: level + 1 }, out); return; }
+              var lo = first
+                ? (t.ordered ? { numbering: { reference: 'md-num', level: Math.min(level, 8), instance: inst } } : { bullet: { level: Math.min(level, 8) } })
+                : { indent: { left: 720 * (level + 1) } };
+              if (it.task) c = { type: c.type, tokens: [{ type: 'text', text: (it.checked ? '☑ ' : '☐ ') }].concat(c.tokens || []) };
+              block(c, { listOpts: lo, level: level }, out);
+              first = false;
+            });
+          });
+          break;
+        }
+        case 'table': {
+          var cols = t.header.length;
+          var weight = [];
+          for (var ci = 0; ci < cols; ci++) {
+            var mx = String(t.header[ci].text || '').length;
+            t.rows.forEach(function (r) { mx = Math.max(mx, String((r[ci] || {}).text || '').length); });
+            weight.push(Math.min(Math.max(mx, 4), 40));
+          }
+          var total = weight.reduce(function (a, b) { return a + b; }, 0);
+          var full = DX_PAGE.w - DX_PAGE.m * 2;
+          var widths = weight.map(function (w) { return Math.floor(full * w / total); });
+          var al = function (a) { return a === 'center' ? D.AlignmentType.CENTER : a === 'right' ? D.AlignmentType.RIGHT : D.AlignmentType.LEFT; };
+          var rowsSpec = [{ head: true, cells: t.header }].concat(t.rows.map(function (r) { return { head: false, cells: r }; }));
+          out.push({ table: rowsSpec.map(function (r) {
+            return r.cells.map(function (c, i) {
+              return { head: r.head, w: widths[i], p: P({ alignment: al(t.align[i]), spacing: { after: 0 } }, dxInline(D, c.tokens, r.head ? { bold: true } : {}, jobs)) };
+            });
+          }), widths: widths });
+          break;
+        }
+        case 'html': {
+          var tx = String(t.text || '').replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').trim();
+          if (tx) out.push({ p: P({}, [new D.TextRun({ text: dxDecode(tx) })]) });
+          break;
+        }
+        case 'space': break;
+        default: if (t.text) out.push({ p: P({}, [new D.TextRun({ text: dxDecode(t.text) })]) });
+      }
+    }
+    var items = [];
+    tokens.forEach(function (t) { block(t, {}, items); });
+    return Promise.all(jobs).then(function () {
+      var mk = function (i) {
+        var spec = paras[i];
+        var kids = spec.inl.map(function (c) { return (c && Object.prototype.hasOwnProperty.call(c, 'run')) ? c.run : c; }).filter(Boolean);
+        var o = { children: kids };
+        Object.keys(spec.opts).forEach(function (k) { o[k] = spec.opts[k]; });
+        return new D.Paragraph(o);
+      };
+      var children = [];
+      items.forEach(function (x) {
+        if (x.table) {
+          children.push(new D.Table({
+            width: { size: x.widths.reduce(function (a, b) { return a + b; }, 0), type: D.WidthType.DXA },
+            columnWidths: x.widths,
+            borders: { top: B(), bottom: B(), left: B(), right: B(), insideHorizontal: B(), insideVertical: B() },
+            rows: x.table.map(function (cells) {
+              return new D.TableRow({
+                tableHeader: cells[0] && cells[0].head,
+                cantSplit: true,
+                children: cells.map(function (c) {
+                  return new D.TableCell({
+                    width: { size: c.w, type: D.WidthType.DXA },
+                    margins: { top: 60, bottom: 60, left: 100, right: 100 },
+                    shading: c.head ? { type: D.ShadingType.CLEAR, fill: 'EEF1F5', color: 'auto' } : undefined,
+                    children: [mk(c.p)]
+                  });
+                })
+              });
+            })
+          }));
+          children.push(new D.Paragraph({ children: [], spacing: { after: 120 } }));
+        } else children.push(mk(x.p));
+      });
+      var numLevels = [];
+      for (var l = 0; l < 9; l++) {
+        numLevels.push({ level: l, format: [D.LevelFormat.DECIMAL, D.LevelFormat.LOWER_LETTER, D.LevelFormat.LOWER_ROMAN][l % 3], text: '%' + (l + 1) + '.', alignment: D.AlignmentType.START,
+          style: { paragraph: { indent: { left: 720 * (l + 1), hanging: 360 } } } });
+      }
+      var hd = function (id, size) {
+        return { id: id, name: id.replace('Heading', 'Heading '), basedOn: 'Normal', next: 'Normal', quickFormat: true,
+          run: { size: size, bold: true, color: '1F2328', font: DX_FONT }, paragraph: { spacing: { before: 280, after: 120 } } };
+      };
+      return new D.Document({
+        creator: 'Markdown to PDF',
+        styles: {
+          default: { document: { run: { font: DX_FONT, size: 21 }, paragraph: { spacing: { after: 120, line: 300 } } } },
+          paragraphStyles: [hd('Heading1', 32), hd('Heading2', 28), hd('Heading3', 24), hd('Heading4', 22), hd('Heading5', 21), hd('Heading6', 21)]
+        },
+        numbering: { config: [{ reference: 'md-num', levels: numLevels }] },
+        sections: [{
+          properties: { page: { size: { width: DX_PAGE.w, height: DX_PAGE.h }, margin: { top: DX_PAGE.m, right: DX_PAGE.m, bottom: DX_PAGE.m, left: DX_PAGE.m } } },
+          children: children
+        }]
+      });
+    });
+  }
 
   /* ---------- shortcuts ---------- */
   window.addEventListener('keydown', function (e) {
