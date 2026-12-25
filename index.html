@@ -549,7 +549,7 @@
 </head>
 <body>
 <header class="toolbar no-print">
-  <h1 title="Markdown to PDF 第6版 v6.34（記事の状況を md2pdf-status.json に書き出す・旧ファイルは各フォルダの 99.old へ）">Markdown to PDF <small class="app-ver">v6.34</small></h1>
+  <h1 title="Markdown to PDF 第6版 v6.35（同名の重複を自動で 99.old へ・記事の状況を md2pdf-status.json に書き出す）">Markdown to PDF <small class="app-ver">v6.35</small></h1>
   <button type="button" id="btn-lib" title="左のファイル一覧を出す／隠す">一覧</button>
   <button type="button" id="btn-new">新規</button>
   <span class="menu" id="m-open">
@@ -3604,7 +3604,7 @@ function greet(name) {
       libRefreshButtons();
       if (!quiet) setStatus('一覧: ' + files.length + ' ファイル');
       ensureOldDirs();   // 記事のあるフォルダごとに 99.old を用意する（裏で。無いフォルダにだけ作る）
-      Promise.resolve(npSyncStatuses()).then(statusExportSoon, statusExportSoon);   // 記事の状況を md2pdf-status.json に（マスターのみ）
+      if (!dedupeBusy) Promise.resolve(npSyncStatuses()).catch(function () {}).then(autoDedupe).catch(function () {}).then(statusExportSoon);   // 同名の重複を片付け、記事の状況を md2pdf-status.json に（マスターのみ）
       flushAll();
       if (mdEl.value) renderPreview(mdEl.value);
     }).catch(function (e) {
@@ -6134,6 +6134,45 @@ function greet(name) {
     return names.reduce(function (p, nm) {
       return p.then(function (found) { return found || driveFindInFolder(nm, folderId).catch(function () { return ''; }); });
     }, Promise.resolve('')).then(function (id) { return id ? npFileUrl(id) : ''; });
+  }
+  /* ---------- 同名の重複を自動で片付ける（v6.35） ----------
+     一覧を読み込んだとき（マスターのみ）、同じフォルダに同じ名前の Markdown が2つ以上あれば、いちばん新しい（最終更新が遅い）ものを残し、
+     ほかを 99.old へ移す（タイトル_yyyymmddhhmmss.md。note の投稿情報・予約表の参照は残す方へ引き継ぐ）。
+     予約表が新しい方以外を指しているとき・その古い方を開いているときは、取り違えを防ぐため移さず知らせる */
+  var dedupeBusy = false;
+  function autoDedupe() {
+    if (dedupeBusy || role !== 'master' || !lib.loaded || !driveReady()) return Promise.resolve(0);
+    var groups = {}, list = [];
+    (lib.files || []).forEach(function (f) {
+      var k = (f.parent || f.folder || libFolderId()) + '\n' + f.name;
+      (groups[k] = groups[k] || []).push(f);
+    });
+    Object.keys(groups).forEach(function (k) { if (groups[k].length > 1) list.push(groups[k]); });
+    if (!list.length) return Promise.resolve(0);
+    dedupeBusy = true;
+    var refs = {}, moved = 0, held = [];
+    var q = driveCfg.noteQueue && driveCfg.folderId ? npQueueLoad().then(function (r) {
+      ((r.data && r.data.sheets && r.data.sheets['予約表']) || []).forEach(function (row, i) { var id = i > 0 && npFileIdOf(row && row[4]); if (id) refs[id] = 1; });
+    }).catch(function () { /* 読めなければ参照なしとして扱う */ }) : Promise.resolve();
+    return q.then(function () {
+      return list.reduce(function (pr, g) {
+        return pr.then(function () {
+          g.sort(function (a, b) { return String(b.modifiedTime || '') > String(a.modifiedTime || '') ? 1 : String(b.modifiedTime || '') < String(a.modifiedTime || '') ? -1 : 0; });
+          var keep = g[0], others = g.slice(1);
+          var bad = others.filter(function (f) { return refs[f.id] || (lib.current && lib.current.id === f.id); });
+          if (bad.length) { held.push(keep.name); return; }
+          return archiveOld(keep.parent || keep.folder || libFolderId(), keep.name, keep.id).then(function (n) { moved += n > 0 ? n : 0; }, function () { held.push(keep.name); });
+        });
+      }, Promise.resolve());
+    }).then(function () {
+      var done = function () {
+        dedupeBusy = false;
+        if (moved || held.length) setStatus((moved ? '同じ名前の古いファイル ' + moved + ' 件を 99.old に移しました。' : '') +
+          (held.length ? '次のファイルは、予約表が古い方を指している・古い方を開いているなどのため移していません: ' + held.join('、') : ''));
+        return moved;
+      };
+      return moved ? libReload(true).then(done, done) : done();
+    }, function () { dedupeBusy = false; return moved; });
   }
   /* ---------- 記事の状況を、データフォルダの md2pdf-status.json に書き出す（v6.33） ----------
      Skill など md2pdf の外から、一覧のステータス（執筆中・確認中・投稿待ち・予約済み・上書き・投稿済み）・note URL・投稿日時を読めるようにする。
