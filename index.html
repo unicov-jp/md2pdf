@@ -408,6 +408,8 @@
   .st .tm-table { font-size: 12px; }
   /* クライアントの変更: 追記は赤字、削除は赤の取り消し線（印刷・PDFにもそのまま出る） */
   .markdown-body ins[data-u] { color: #c1121f; text-decoration: none; background: #fff1f1; border-bottom: 1px solid #c1121f; }
+  /* 取り消し線は赤字（Word から取り込んだ修正箇所なども見分けやすく）。PDF・印刷でも赤のまま */
+  .markdown-body del, .markdown-body s, .markdown-body strike { color: #d1242f; text-decoration: line-through; text-decoration-color: #d1242f; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .markdown-body del[data-u] { color: #c1121f; text-decoration: line-through; background: #fff1f1; }
   .markdown-body ins[data-u].rv-cur, .markdown-body del[data-u].rv-cur { outline: 2px solid #c1121f; outline-offset: 1px; }
   body[data-role="master"] #preview ins[data-u], body[data-role="master"] #preview del[data-u] { cursor: pointer; }
@@ -5936,6 +5938,7 @@ function greet(name) {
     (tokens || []).forEach(function (t) {
       var run = function (text, extra) {
         var o = { text: text, bold: !!st.bold, italics: !!st.italics, strike: !!st.strike, font: st.mono ? DX_MONO : undefined };
+        if (st.strike) o.color = 'D1242F';   // 取り消し線は赤字（画面・PDF と同じ）
         if (st.link) { o.style = 'Hyperlink'; }
         Object.keys(extra || {}).forEach(function (k) { o[k] = extra[k]; });
         return new D.TextRun(o);
