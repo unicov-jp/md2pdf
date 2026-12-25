@@ -549,7 +549,7 @@
 </head>
 <body>
 <header class="toolbar no-print">
-  <h1 title="Markdown to PDF 第6版 v6.33（記事の状況を md2pdf-status.json に書き出す・旧ファイルは各フォルダの 99.old へ）">Markdown to PDF <small class="app-ver">v6.33</small></h1>
+  <h1 title="Markdown to PDF 第6版 v6.34（記事の状況を md2pdf-status.json に書き出す・旧ファイルは各フォルダの 99.old へ）">Markdown to PDF <small class="app-ver">v6.34</small></h1>
   <button type="button" id="btn-lib" title="左のファイル一覧を出す／隠す">一覧</button>
   <button type="button" id="btn-new">新規</button>
   <span class="menu" id="m-open">
@@ -3984,7 +3984,24 @@ function greet(name) {
     return safeSave(cur, text, { expect: { text: lib.loadedText }, archive: true }).then(function (res) {
       if (!res) return false;
       if (docSeq !== seq) { setStatus('保存しました: ' + cur.name + '（保存中に別の本文を開いたため、画面はそのままです）'); return libReload(true).then(function () { return true; }); }
-      if (res.same) { lib.loadedText = text; persistCurrent(); libRenderList(); return true; }
+      if (res.same) {
+        lib.loadedText = text; persistCurrent(); libRenderList();
+        // 本文は同じでも、同じフォルダに同じタイトルの古い Markdown（同名の重複・日付付き）があれば 99.old へ（v6.34）
+        if (!(res.siblings && res.siblings.length)) return true;
+        // 開いているファイルより新しい同名ファイルがあるときは、取り違えを防ぐため移さない
+        var newer = res.siblings.filter(function (x) { return String(x.modifiedTime || '') > String(cur.modifiedTime || ''); });
+        if (newer.length) {
+          setStatus('Drive の内容と同じため保存していません。同じタイトルの、より新しいファイルがあるため、99.old には移しませんでした: ' + cur.name);
+          alert('同じフォルダに、開いているファイルより新しい「' + newer[0].name + '」（更新 ' + fmtTime(newer[0].modifiedTime) + '）があります。\n古いファイルを片付けるときは、新しい方を開いて保存してください。');
+          return true;
+        }
+        return archiveOld(cur.parent || cur.folder || libFolderId(), cur.name, cur.id).catch(function () { return -1; }).then(function (moved) {
+          return libReload(true).then(libLoadVersions).then(function () {
+            setStatus('Drive の内容と同じため、本文は保存していません: ' + cur.name + (moved > 0 ? '（同じタイトルの古いファイル ' + moved + ' 件を 99.old に移動）' : moved < 0 ? '（同じタイトルの古いファイルを 99.old に移せませんでした）' : ''));
+            return true;
+          });
+        });
+      }
       var newMeta = res.meta;
       libAdopt(newMeta, text);
       refreshNoteLines();
