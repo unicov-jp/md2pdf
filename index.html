@@ -2184,13 +2184,49 @@ function greet(name) {
     var q = qStr(folderId) + " in parents and trashed = false and mimeType != 'application/vnd.google-apps.folder'" +
       (isMd ? '' : ' and name = ' + qStr(name));
     var title = fileTitle(name), ext = (/\.[^.]+$/.exec(name) || [''])[0].toLowerCase();
-    return driveQ(q, 'id,name,modifiedTime').then(function (fs) {
-      return driveMoveToOld(fs.filter(function (f) {
+    return driveQ(q, 'id,name,modifiedTime,appProperties').then(function (fs) {
+      var moving = fs.filter(function (f) {
         if (f.id === keepId) return false;
         if (!isMd) return f.name === name;
         return (/\.[^.]+$/.exec(f.name) || [''])[0].toLowerCase() === ext && fileTitle(f.name) === title;
-      }), folderId);
+      });
+      var keep = fs.filter(function (f) { return f.id === keepId; })[0];
+      return (isMd && keep && moving.length ? mdHandover(keep, moving).catch(function () { /* 引き継げなくても移動は続ける */ }) : Promise.resolve())
+        .then(function () { return driveMoveToOld(moving, folderId); });
     });
+  }
+  // 99.old に移す Markdown が note の投稿の情報（ステータス・note URL・投稿日時）を持っていたら、残すファイルに引き継ぐ。
+  // 予約キューでその記事を指している行も、残すファイルを指すように書き換える（マスターのみ。読めなければ何もしない）
+  function mdHandover(keep, moving) {
+    var kp = keep.appProperties || {};
+    var donor = moving.filter(function (f) { return f.appProperties && (f.appProperties.md2pdfNoteUrl || f.appProperties.md2pdfStatus); })
+      .sort(function (a, b) { return String(b.appProperties.md2pdfPostedAt || '') > String(a.appProperties.md2pdfPostedAt || '') ? 1 : -1; })[0];
+    var jobs = [];
+    if (donor) {
+      var dp = donor.appProperties, ap = {};
+      ['md2pdfNoteUrl', 'md2pdfPostedAt'].forEach(function (k) { if (!kp[k] && dp[k]) ap[k] = dp[k]; });
+      if (!kp.md2pdfStatus && dp.md2pdfStatus) { ap.md2pdfStatus = dp.md2pdfStatus; if (dp.md2pdfOverwriteAt) ap.md2pdfOverwriteAt = dp.md2pdfOverwriteAt; }
+      if (Object.keys(ap).length) {
+        jobs.push(driveFetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(keep.id) + '?supportsAllDrives=true&fields=id',
+          { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ appProperties: ap }) }));
+      }
+    }
+    if (driveCfg.noteQueue) {
+      var ids = moving.map(function (f) { return f.id; });
+      jobs.push(npQueueLoad().then(function (q) {
+        var rows = (q.data && q.data.sheets && q.data.sheets['予約表']) || [];
+        var hasKeep = rows.some(function (r, i) { return i > 0 && npFileIdOf(r && r[4]) === keep.id; });
+        var need = !hasKeep && rows.some(function (r, i) { return i > 0 && ids.indexOf(npFileIdOf(r && r[4])) >= 0; });
+        if (!need) return;
+        return npQueueSave(function (data) {
+          var done = false;
+          data.sheets['予約表'].forEach(function (r, i) {
+            if (i > 0 && !done && ids.indexOf(npFileIdOf(r && r[4])) >= 0) { r[4] = npFileUrl(keep.id); done = true; }
+          });
+        });
+      }).catch(function () { /* マスター以外は予約キューを読めない */ }));
+    }
+    return Promise.all(jobs);
   }
 
   // 保存先フォルダ
