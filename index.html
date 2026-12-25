@@ -256,6 +256,10 @@
   #lib-list li.sel { background: rgba(37, 99, 235, .16); box-shadow: inset 3px 0 0 var(--accent); }
   #lib-list li .fn { display: block; word-break: break-all; }
   #lib-list li .meta { color: var(--muted); font-size: 11px; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #lib-list li.word { background: rgba(43, 87, 154, .06); }
+  #lib-list li.word .fn::before { content: 'Word'; display: inline-block; font-size: 10px; font-weight: 700; color: #fff; background: #2b579a; border-radius: 3px; padding: 1px 5px; margin-right: 6px; vertical-align: 1px; }
+  #lib-list li .word-go { flex: 0 0 auto; font-size: 11px; line-height: 1; padding: 5px 9px; border-radius: 999px; border: 1px solid #2b579a; color: #fff; background: #2b579a; cursor: pointer; white-space: nowrap; }
+  #lib-list li .word-go:disabled { opacity: .6; cursor: default; }
   #lib-list li .row2 { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
   #lib-list li .note-go { flex: 0 0 auto; font-size: 11px; line-height: 1; padding: 4px 8px; border-radius: 999px; border: 1px solid #22c55e; color: #15803d; background: var(--panel); text-decoration: none; white-space: nowrap; }
   #lib-list li a.note-go:hover { background: rgba(34, 197, 94, .12); }
@@ -2632,7 +2636,7 @@ function greet(name) {
 
   /* ---------- 左のファイル一覧（ポータル）: Google Drive のフォルダがチームの正本 ---------- */
   // lib.current = { id, name, modifiedTime, version, lastModifiedBy, webViewLink }（Drive のファイル）
-  var lib = { files: [], loaded: false, loading: false, current: null, loadedText: null, versions: [], user: null };
+  var lib = { files: [], words: [], loaded: false, loading: false, current: null, loadedText: null, versions: [], user: null };
   var libEl = document.getElementById('lib');
   var libListEl = document.getElementById('lib-list');
   var libVerListEl = document.getElementById('lib-ver-list');
@@ -2743,8 +2747,17 @@ function greet(name) {
     return driveFetch('https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent(q) +
       '&fields=files(' + FILE_FIELDS + ')&orderBy=name&pageSize=200&supportsAllDrives=true&includeItemsFromAllDrives=true')
       .then(function (r) { return r.json(); })
-      .then(function (j) { return (j.files || []).filter(function (f) { return isTextName(f.name); }).map(fileFromMeta); });
+      .then(function (j) {
+        return (j.files || []).filter(function (f) { return isTextName(f.name) || isWordFile(f); }).map(function (f) {
+          var m = fileFromMeta(f);
+          if (isWordFile(f)) { m.word = true; m.mimeType = f.mimeType; }
+          return m;
+        });
+      });
   }
+  // Word（.docx）と Google ドキュメント: 一覧では「取り込み待ち」として出し、取り込むと同じフォルダに .md を作る
+  var GDOC_MIME = 'application/vnd.google-apps.document';
+  function isWordFile(f) { return !!f && (/\.docx$/i.test(f.name || '') || f.mimeType === GDOC_MIME); }
   // 記事のステータス（投稿済みなど）: ファイルの appProperties に入れる（チームで共有。本文は変えない）
   function driveSetStatus(id, st) {
     return driveFetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id) + '?supportsAllDrives=true&fields=id,appProperties',
@@ -2905,6 +2918,26 @@ function greet(name) {
     var shown = 0;
     var groups = libGroups();
     libStFilterSync(groups);
+    // Word ファイル（取り込み待ち）: 同じフォルダに、Word より新しい同じ名前の .md があれば出さない
+    wordPending().forEach(function (w) {
+      var t = wordTitle(w.name);
+      if (q && t.toLowerCase().indexOf(q) < 0 && w.name.toLowerCase().indexOf(q) < 0) return;
+      if (sf) return;   // ステータスで絞り込み中は出さない
+      var li = document.createElement('li');
+      li.className = 'word';
+      var fn = document.createElement('span'); fn.className = 'fn'; fn.textContent = t;
+      var row2 = document.createElement('span'); row2.className = 'row2';
+      var meta = document.createElement('span'); meta.className = 'meta';
+      meta.textContent = (w.modifiedTime ? fmtTime(w.modifiedTime) : '') + (w.lastModifiedBy ? '　' + w.lastModifiedBy : '') + '　' + (w.mimeType === GDOC_MIME ? 'Google ドキュメント' : w.name);
+      var go = document.createElement('button'); go.type = 'button'; go.className = 'word-go'; go.textContent = '取り込む';
+      go.title = 'Word の内容を Markdown にして、同じフォルダに保存します（Word ファイルはそのまま）';
+      go.addEventListener('click', function (e) { e.stopPropagation(); wordImport(w, go); });
+      row2.appendChild(meta); row2.appendChild(go);
+      li.appendChild(fn); li.appendChild(row2);
+      li.addEventListener('click', function () { wordImport(w, go); });
+      libListEl.appendChild(li);
+      shown++;
+    });
     // 第5版: タイトルごとに、日付（_yyyymmdd）が最新のファイルだけを出す
     groups.forEach(function (g) {
       var f = g.newest;
@@ -3089,6 +3122,8 @@ function greet(name) {
     return driveListFolder(libFolderId()).then(function (files) {
       lib.loading = false;
       files.sort(function (a, b) { return a.name.localeCompare(b.name, 'ja'); });
+      lib.words = files.filter(function (f) { return f.word; });
+      files = files.filter(function (f) { return !f.word; });
       lib.files = files;
       lib.loaded = true;
       if (lib.current) {
@@ -5699,6 +5734,135 @@ function greet(name) {
   document.getElementById('np-type').addEventListener('change', function () { npSyncWhen(); npSyncTitle(); });
   document.getElementById('np-date').addEventListener('change', npSyncTitle);
   npDlg.addEventListener('click', function (e) { if (e.target === npDlg) closeNotePost(); });
+
+  /* ---------- Word から取り込む: .docx / Google ドキュメントを Markdown にして、同じフォルダに .md として保存 ---------- */
+  var MAMMOTH_URL = 'https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js';
+  var mammothLoading = null;
+  function loadMammoth() {
+    if (window.mammoth && window.mammoth.convertToHtml) return Promise.resolve(window.mammoth);
+    if (!mammothLoading) mammothLoading = loadScript(MAMMOTH_URL).then(function () { return window.mammoth; }, function (e) { mammothLoading = null; throw e; });
+    return mammothLoading;
+  }
+  // Word のファイル名から記事のタイトル（＝ .md の名前）を作る。末尾の「変更」「修正版」などの目印は外す
+  function wordTitle(name) {
+    return String(name || '').replace(/\.docx$/i, '').replace(/[\s\u3000_\-－]*[（(【\[]?(変更|修正|修正版|修正済み?|最終版?|確認済み?|赤入れ|校正済み?)[）)】\]]?$/, '').trim();
+  }
+  function wordFolderOf(w) { return w.folder || libFolderId(); }
+  function wordSameMd(w) {
+    var t = wordTitle(w.name), fo = wordFolderOf(w);
+    return (lib.files || []).filter(function (f) { return (f.folder || libFolderId()) === fo && fileTitle(f.name) === t; })[0] || null;
+  }
+  // 取り込み待ち: 同じフォルダに、その Word より新しい同じ名前の .md が無いもの
+  function wordPending() {
+    return (lib.words || []).filter(function (w) {
+      var md = wordSameMd(w);
+      return !md || (md.modifiedTime && w.modifiedTime && new Date(w.modifiedTime) > new Date(md.modifiedTime));
+    });
+  }
+  function wordToHtml(w) {
+    if (w.mimeType === GDOC_MIME) {
+      return driveFetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(w.id) + '/export?mimeType=text/html')
+        .then(function (r) { return r.text(); }).then(function (html) { return { html: html, images: (html.match(/<img\b/gi) || []).length }; });
+    }
+    var images = 0;
+    return Promise.all([loadMammoth(), driveDownload(w.id).then(function (b) { return b.arrayBuffer(); })]).then(function (r) {
+      var M = r[0];
+      return M.convertToHtml({ arrayBuffer: r[1] }, {
+        // 画像は取り込まない（Markdown が大きくなりすぎるため）。数だけ数えて知らせる
+        convertImage: M.images.imgElement(function () { images++; return Promise.resolve({ src: '' }); })
+      }).then(function (res) { return { html: res.value, images: images }; });
+    });
+  }
+  // HTML を Markdown に（Google ドキュメントの書き出しに付く余計な装飾は外す）
+  function wordHtmlToMd(html) {
+    var doc = new DOMParser().parseFromString(html, 'text/html');
+    Array.prototype.forEach.call(doc.querySelectorAll('style,script,meta,title'), function (el) { el.remove(); });
+    Array.prototype.forEach.call(doc.querySelectorAll('img'), function (el) { el.replaceWith(doc.createTextNode('［画像］')); });
+    // Google ドキュメントの太字・斜体は span の style で来るので、strong / em にする
+    Array.prototype.forEach.call(doc.querySelectorAll('span[style]'), function (sp) {
+      var st = sp.getAttribute('style') || '';
+      var bold = /font-weight:\s*(700|bold)/i.test(st), ital = /font-style:\s*italic/i.test(st);
+      if (!bold && !ital) return;
+      var inner = doc.createElement(bold ? 'strong' : 'em');
+      while (sp.firstChild) inner.appendChild(sp.firstChild);
+      if (bold && ital) { var em = doc.createElement('em'); em.appendChild(inner); inner = em; }
+      sp.replaceWith(inner);
+    });
+    // Google のリダイレクト URL を元の URL に
+    Array.prototype.forEach.call(doc.querySelectorAll('a[href^="https://www.google.com/url?"]'), function (a) {
+      try { var u = new URL(a.href).searchParams.get('q'); if (u) a.setAttribute('href', u); } catch (e) { /* ignore */ }
+    });
+    // 表: 1行目を見出し行（th）、2行目以降を本文（td）に組み直す（Word の表は見出し行の印が無い・全部が見出し扱いなどまちまち）。
+    // セル内の段落は改行にし、見出しの太字は外す
+    Array.prototype.forEach.call(doc.querySelectorAll('table'), function (tb) {
+      var rows = Array.prototype.slice.call(tb.querySelectorAll('tr'));
+      if (!rows.length) return;
+      var cellHtml = function (c) {
+        var x = c.cloneNode(true);
+        var ps = x.querySelectorAll('p');
+        Array.prototype.forEach.call(ps, function (pp, i) {
+          if (i) pp.insertAdjacentHTML('beforebegin', '<br>');
+          while (pp.firstChild) pp.parentNode.insertBefore(pp.firstChild, pp);
+          pp.remove();
+        });
+        return x.innerHTML.trim();
+      };
+      var thead = doc.createElement('thead'), tbody = doc.createElement('tbody');
+      rows.forEach(function (r, ri) {
+        var tr = doc.createElement('tr');
+        Array.prototype.forEach.call(r.children, function (c) {
+          var cell = doc.createElement(ri ? 'td' : 'th');
+          var h = cellHtml(c);
+          cell.innerHTML = ri ? h : h.replace(/<\/?(strong|b)>/gi, '');
+          tr.appendChild(cell);
+        });
+        (ri ? tbody : thead).appendChild(tr);
+      });
+      tb.innerHTML = '';
+      tb.appendChild(thead); tb.appendChild(tbody);
+    });
+    // 取り消し線は ~~ にする
+    Array.prototype.forEach.call(doc.querySelectorAll('s,strike'), function (el) {
+      var d = doc.createElement('del'); while (el.firstChild) d.appendChild(el.firstChild); el.replaceWith(d);
+    });
+    var md = htmlToMd(doc.body.innerHTML);
+    md = md.replace(/(^|[^~])~(?!~)([^~\n]+?)~(?!~)/g, '$1~~$2~~');
+    return md.replace(/\n{3,}/g, '\n\n').replace(/^\s+/, '');
+  }
+  var wordBusy = false;
+  function wordImport(w, btn) {
+    if (wordBusy) return;
+    if (!libConnectedNow() && !driveReady()) { setStatus('Google Drive に接続してください'); return; }
+    var title = prompt('「' + w.name + '」を Markdown にして、同じフォルダに保存します。\n保存する名前（.md は不要）:', wordTitle(w.name));
+    if (title === null) return;
+    title = sanitizeFileName(title.trim().replace(/\.md$/i, ''));
+    if (!title) { setStatus('名前を入れてください'); return; }
+    var fo = wordFolderOf(w);
+    var exist = (lib.files || []).filter(function (f) { return (f.folder || libFolderId()) === fo && f.name === title + '.md'; })[0];
+    if (exist && !confirm('同じフォルダに「' + exist.name + '」があります。Word の内容で上書きしますか？\n（前の内容は Google Drive の版の履歴と、md2pdf の「戻す」から戻せます）')) return;
+    if (lib.current && isDirty() && !confirm('「' + lib.current.name + '」の変更が保存されていません。破棄して取り込みますか？')) return;
+    wordBusy = true; if (btn) btn.disabled = true;
+    setStatus('Word を読み込み中: ' + w.name);
+    var imgs = 0;
+    wordToHtml(w).then(function (r) {
+      imgs = r.images;
+      var md = wordHtmlToMd(r.html);
+      if (!md.trim()) throw new Error('本文が空でした');
+      setStatus('Markdown を保存中: ' + title + '.md');
+      return exist ? driveWriteText(exist, md).then(function () { return exist; }) : driveCreateText(title + '.md', md, fo, w.folderName);
+    }).then(function (file) {
+      return libReload(true).then(function () {
+        var f = (lib.files || []).filter(function (x) { return x.id === file.id; })[0] || file;
+        if (w.folder) { f.folder = w.folder; f.folderName = w.folderName || ''; }
+        lib.current = null;   // 未保存の確認は済んでいる
+        return libOpenFile(f);
+      });
+    }).then(function () {
+      setStatus('Word から取り込みました: ' + title + '.md' + (imgs ? '（画像 ' + imgs + ' 枚は取り込んでいません。必要なら「挿入」から入れてください）' : ''));
+    }).catch(function (e) {
+      setStatus('取り込めませんでした: ' + ((e && e.message) || e));
+    }).then(function () { wordBusy = false; if (btn) btn.disabled = false; });
+  }
 
   /* ---------- Word（.docx）で保存: Markdown を Word の書式（見出し・表・箇条書きなど）に置き換えてダウンロード ---------- */
   var DOCX_URL = 'https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js';

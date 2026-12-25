@@ -114,6 +114,7 @@ flowchart LR
 
 | 版 | 内容 | 控え（リポジトリ内のフォルダ） |
 | --- | --- | --- |
+| 第6版 v6.18（2026-12-25） | Word（.docx）・Google ドキュメントを一覧から「取り込む」で Markdown にし、同じフォルダに .md として保存 | versions/v6.18 |
 | 第6版 v6.17（2026-12-05） | 「保存」の PDF・Word は、ダウンロードと同時に Drive の記事と同じフォルダにも保存（同名は上書き）。PDF は印刷画面を使わず直接作成 | versions/v6.17 |
 | 第6版 v6.16（2026-12-05） | 「保存」に Word（.docx）を追加（A4・余白15mm、見出し・表・箇条書き・引用・リンク・画像を Word の書式に） | versions/v6.16 |
 | 第6版 v6.15（2026-12-05） | 記事一覧の並び順: ステータス順（未設定→執筆中→確認中→投稿待ち→予約済み→投稿済み）、同じステータスの中は投稿日時の新しい順（無いものは上） | versions/v6.15 |
@@ -136,7 +137,7 @@ flowchart LR
 | 第4版 v4 | 画面で編集 | versions/v4 |
 | 第3版 v3 | Google Drive ポータル | versions/v3 |
 
-- 控えはサイトの中にあります（v3〜v5 も versions/ に置いています）: https://unicov-jp.github.io/md2pdf/versions/v6.17/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.16/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.15/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.14/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.13/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.12/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.11/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.10/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.9/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.8/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.7/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.6/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.5/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.4/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.3/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.2/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.1/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.0/ （そのまま開いて使えます）
+- 控えはサイトの中にあります（v3〜v5 も versions/ に置いています）: https://unicov-jp.github.io/md2pdf/versions/v6.18/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.17/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.16/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.15/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.14/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.13/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.12/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.11/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.10/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.9/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.8/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.7/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.6/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.5/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.4/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.3/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.2/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.1/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.0/ （そのまま開いて使えます）
 - 公開版をある版に戻すには、その版の `index.html` と `md2pdf-config.json` を最上位に上書きして main に反映します。
   例: `cp versions/v6.13/index.html versions/v6.13/md2pdf-config.json . && git commit -am "v6.13 に戻す" && git push origin main`
 - 新しい版を出すときは、`versions/vX.Y/` に控えを作り、この表に1行足します。
@@ -172,3 +173,10 @@ flowchart LR
   - md2pdf-個人設定_<メールアドレス>.json（GitHub トークン）: 共有しない。以前のマイドライブ直下のファイルは自動でここへ移してゴミ箱へ。
 - md2pdf-config.json だけは GitHub（このリポジトリ）に置く（サイトが最初に読む設定のため）。
 - note 投稿結果の一覧への反映はマスターの画面だけで行う（ほかの人は予約キューを読めないため）。
+
+## Word から取り込む（第6版 v6.18）
+
+- 記事のフォルダに Word（.docx）か Google ドキュメントがあると、一覧の上に「Word」の印つきで出ます。「取り込む」を押すと Markdown に置き換え、同じフォルダに .md として保存して開きます（Word のファイルはそのまま）。
+- 保存する名前は、Word のファイル名から末尾の「変更」「修正版」「最終版」などを外したもの（確認の画面で変えられます）。同じ名前の .md があれば、上書きしてよいかを確かめます（前の内容は Drive の版の履歴から戻せます）。
+- 見出し・本文・太字・斜体・取り消し線・箇条書き・番号付きリスト・リンク・表を Markdown にします。表は1行目を見出し行にします。画像は取り込まず、数を知らせます。
+- 同じフォルダに、その Word より新しい同じ名前の .md があれば、一覧には出しません（取り込み済み）。
