@@ -549,7 +549,7 @@
 </head>
 <body>
 <header class="toolbar no-print">
-  <h1 title="Markdown to PDF 第6版 v6.35（同名の重複を自動で 99.old へ・記事の状況を md2pdf-status.json に書き出す）">Markdown to PDF <small class="app-ver">v6.35</small></h1>
+  <h1 title="Markdown to PDF 第6版 v6.36（投稿済みの記事の日付を Drive の本文にも入れる・同名の重複を自動で 99.old へ）">Markdown to PDF <small class="app-ver">v6.36</small></h1>
   <button type="button" id="btn-lib" title="左のファイル一覧を出す／隠す">一覧</button>
   <button type="button" id="btn-new">新規</button>
   <span class="menu" id="m-open">
@@ -6281,10 +6281,75 @@ function greet(name) {
         return Promise.all(jobs).then(function (rs) {
           var n = rs.reduce(function (a, b) { return a + b; }, 0);
           if (n) { libRenderList(); setStatus('note の投稿結果を一覧のステータスに反映しました（' + n + ' 件）'); }
-          return n;
+          return npBackfillDates(rowsQ).then(function () { return n; }, function () { return n; });
         });
       });
     }).catch(function () { return 0; }).then(function (n) { npSyncing = false; return n; });
+  }
+  /* ---------- 投稿済みの記事の Drive の本文に、note と同じ日付を入れる（v6.36） ----------
+     投稿ツールは投稿の直前に、note に送る本文の「公開日／最終更新日」へ日付を入れる（Drive の原稿は変えない）。
+     md2pdf は、投稿済みになった記事の Drive の本文に、未記入（◯・yyyy など）の日付が残っていれば、同じ日付を入れる。
+       公開日 ＝ 最初に投稿した日（Posted At）。最終更新日 ＝ 最後に投稿・上書きした日。実際の日付がすでに入っていれば変えない
+     書く前の本文は 99.old に旧ファイルとして残す。開いて編集中の記事・同名の重複がある記事は触らない（次の確認で行う） */
+  var npFillBusy = false;
+  function npHasPh(md) { return new RegExp('(公開日|最終更新日)\\s*[：:][^\\n]*?(yyyy|mm月|dd日|[' + NP_C + '])').test(md || ''); }
+  function npDayOfKey(k) { return k && k.length >= 8 ? [k.slice(0, 4), k.slice(4, 6), k.slice(6, 8)] : null; }
+  function npFillText(md, pub, upd) {
+    var fmt = function (d) { return d[0] + '年' + (+d[1]) + '月' + (+d[2]) + '日'; };
+    var isPh = function (y, m, d) { return !(/^\d{4}$/.test(y) && /^\d{1,2}$/.test(m) && /^\d{1,2}$/.test(d)); };
+    md = md.replace(new RegExp(NP_PUB.source, 'g'), function (all, head, y, m, d) { return isPh(y, m, d) ? head + fmt(pub) : all; });
+    return md.replace(new RegExp(NP_UPD.source, 'g'), function (all, head, y, m, d) { return isPh(y, m, d) ? head + fmt(upd) : all; });
+  }
+  function npBackfillDates(rowsQ) {
+    if (npFillBusy || role !== 'master' || !lib.loaded || !driveReady()) return Promise.resolve(0);
+    var byName = {};
+    (lib.files || []).forEach(function (f) { var k = (f.parent || f.folder || '') + '\n' + f.name; byName[k] = (byName[k] || 0) + 1; });
+    var todo = [];
+    (rowsQ || []).forEach(function (r) {
+      var fid = npFileIdOf(r && r[4]);
+      if (!fid || r[9] !== 'Posted') return;
+      var f = (lib.files || []).filter(function (x) { return x.id === fid; })[0];
+      if (!f || byName[(f.parent || f.folder || '') + '\n' + f.name] > 1) return;
+      if (lib.current && lib.current.id === f.id && isDirty()) return;
+      var pub = npDayOfKey(npAtKey(r[10])), upd = npDayOfKey(npDoneKey(r)) || pub;
+      if (pub) todo.push({ f: f, pub: pub, upd: upd });
+    });
+    if (!todo.length) return Promise.resolve(0);
+    npFillBusy = true;
+    var done = 0;
+    return todo.reduce(function (pr, t) {
+      return pr.then(function () {
+        var f = t.f;
+        return driveGetMeta(f.id, 'id,name,modifiedTime,trashed,parents,headRevisionId').then(function (m) {
+          if (!m || m.trashed) return;
+          return driveDownload(f.id).then(function (b) { return b.text(); }).then(function (cur) {
+            if (!npHasPh(cur)) return;
+            var next = npFillText(cur, t.pub, t.upd);
+            if (next === cur) return;
+            var parent = (m.parents && m.parents[0]) || f.parent || f.folder || libFolderId();
+            return makeBackup(f, parent, cur, m.headRevisionId, m.modifiedTime).then(function () {
+              // 書く直前に、開いた後に変わっていないかを確かめる
+              return driveGetMeta(f.id, 'id,modifiedTime,trashed').then(function (m2) {
+                if (m2.trashed || m2.modifiedTime !== m.modifiedTime) return;
+                if (lib.current && lib.current.id === f.id && isDirty()) return;
+                return driveWriteText(f, next).then(function (meta) {
+                  return svVerify(f.id, next, 2).then(function (ok) {
+                    if (!ok) return;
+                    done++;
+                    f.modifiedTime = meta.modifiedTime || f.modifiedTime;
+                    if (lib.current && lib.current.id === f.id && !isDirty()) { lib.current.modifiedTime = f.modifiedTime; libSelect(lib.current, next); }
+                  });
+                });
+              });
+            });
+          });
+        }).catch(function () { /* 書けなければ次の確認で */ });
+      });
+    }, Promise.resolve()).then(function () {
+      npFillBusy = false;
+      if (done) { libRenderList(); setStatus('投稿済みの記事 ' + done + ' 件の Drive の本文に、note と同じ公開日・最終更新日を入れました（前の本文は 99.old に保存）'); }
+      return done;
+    });
   }
   // 画面を開いている間: 5分ごと。投稿を待っている記事があるときは1分ごと
   // 投稿ツールをすぐ起動した直後（15分間）は15秒ごと、投稿を待っているときは1分ごと、それ以外は5分ごと
