@@ -1135,6 +1135,11 @@ function greet(name) {
     }
   });
   turndown.use(turndownPluginGfm.gfm);
+  // 取り消し線は ~~…~~ で書く（~ 1つは note などで取り消し線にならないため）。修正提案の印（data-u）は別の処理
+  turndown.addRule('strike2', {
+    filter: function (n) { return /^(DEL|S|STRIKE)$/.test(n.nodeName) && !n.hasAttribute('data-u'); },
+    replacement: function (c) { return c.trim() ? '~~' + c + '~~' : c; }
+  });
 
   function atomicSource(node) {
     if (!node || node.nodeType !== 1 || !node.hasAttribute('data-md')) return null;
@@ -3648,12 +3653,36 @@ function greet(name) {
     }
     return last ? { node: last, offset: last.nodeValue.length } : { node: pvEl, offset: 0 };
   }
+  var ED_STRIKE_SEL = 'del:not([data-u]), s, strike';
+  function edStrikesIn(range) {
+    var out = [];
+    var add = function (el) { if (el && out.indexOf(el) < 0) out.push(el); };
+    [range.startContainer, range.endContainer].forEach(function (n) {
+      for (var x = n.nodeType === 1 ? n : n.parentNode; x && x !== pvEl; x = x.parentNode) {
+        if (x.nodeType === 1 && x.matches(ED_STRIKE_SEL)) add(x);
+      }
+    });
+    if (!range.collapsed) {
+      Array.prototype.forEach.call(pvEl.querySelectorAll(ED_STRIKE_SEL), function (el) {
+        try {
+          // 選んだ範囲と、取り消し線の中の文字が実際に重なっているときだけ（隣り合っているだけなら外さない）
+          var er = document.createRange(); er.selectNodeContents(el);
+          if (range.compareBoundaryPoints(Range.START_TO_END, er) > 0 && range.compareBoundaryPoints(Range.END_TO_START, er) < 0 && el.textContent.length) add(el);
+        } catch (e) { /* ignore */ }
+      });
+    }
+    return out;
+  }
   function edExec(cmd, val) {
     if (!edRestore()) { setStatus('先に文書の中をクリックしてください'); return false; }
     var sel = window.getSelection();
     var r0 = sel.getRangeAt(0);
     var s = edOffsetOf(r0.startContainer, r0.startOffset), e = edOffsetOf(r0.endContainer, r0.endOffset);
-    document.execCommand(cmd, false, val);
+    // 取り消し線: 選んだ所（カーソルのある所）に取り消し線があれば外す。読み込んだ文書の ~~…~~（del）も外せるように、
+    // ブラウザの標準の切り替えには任せない（修正提案の印 del[data-u] は対象外）
+    var strikes = cmd === 'strikeThrough' ? edStrikesIn(r0) : [];
+    if (strikes.length) strikes.forEach(unwrapNode);
+    else document.execCommand(cmd, false, val);
     try {
       var a = edPointAt(s), z = edPointAt(e);
       var r = document.createRange();
