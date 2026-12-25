@@ -5417,7 +5417,7 @@ function greet(name) {
     return driveFindInFolder(NOTE_QUEUE_FILE, driveCfg.folderId).then(function (id) {
       if (!id) return 0;
       return npQueueLoad().then(function (q) {
-        var want = {}, urls = {}, ats = {};
+        var want = {}, urls = {}, ats = {}, dones = {};
         var rowsQ = q.data.sheets['予約表'].slice(1);
         npChgQ = (q.data.md2pdfChanges && typeof q.data.md2pdfChanges === 'object') ? q.data.md2pdfChanges : {};
         var byFile = {};
@@ -5438,7 +5438,7 @@ function greet(name) {
         rowsQ.forEach(function (r) {
           var fid = npFileIdOf(r && r[4]);
           if (!fid || r[8] === 'Disable') return;
-          if (r[9] === 'Posted' || r[7] === '投稿済み') { want[fid] = 'posted'; if (r[11]) urls[fid] = r[11]; if (r[10]) ats[fid] = String(r[10]); }
+          if (r[9] === 'Posted' || r[7] === '投稿済み') { want[fid] = 'posted'; if (r[11]) urls[fid] = r[11]; if (r[10]) ats[fid] = String(r[10]); dones[fid] = npDoneKey(r); }
           else if (r[9] === 'Scheduled' && want[fid] !== 'posted') want[fid] = 'scheduled';
         });
         var jobs = [];
@@ -5450,7 +5450,8 @@ function greet(name) {
           var atNew = st === 'posted' && at && f.postedAt !== at;     // 投稿日時（一覧の並び順用）
           // 「上書き」の記事は、上書きにした後の投稿日時が入ったら（上書きが終わったら）「投稿済み」に戻す
           if (f.status === 'overwrite') {
-            if (!(st === 'posted' && at && npAtKey(at) > npAtKey(f.overwriteAt || ''))) return;
+            // 上書きが終わった日時（分まで）が、「上書き」にした日時（分まで）以降なら完了
+            if (!(st === 'posted' && dones[f.id] && dones[f.id].slice(0, 12) >= npAtKey(f.overwriteAt || '').slice(0, 12))) return;
             urlNew = urlNew || false; atNew = atNew || (at && f.postedAt !== at);
           } else if (!st || ((f.status === st || f.status === 'posted') && !urlNew && !atNew)) return;
           var put = f.status === 'posted' || f.status === 'overwrite' ? 'posted' : st;
@@ -5672,7 +5673,14 @@ function greet(name) {
   function npWaitAdd(id, title, since, kick, at) { var a = npWaitList().filter(function (w) { return w.id !== id; }); a.push({ id: id, title: title, since: since || '', kick: kick || 0, at: at || 0, atKicked: at && kick ? kick : 0 }); npWaitSet(a); }
   function npWaitGet(id) { return npWaitList().filter(function (w) { return w.id === id; })[0] || null; }
   // 待っている記事の投稿が終わったか（上書きのときは、前の投稿日時から変わったら完了）
-  function npDone(r, w) { return r[9] === 'Posted' && !!r[11] && (!w || !w.since || String(r[10] || '') !== w.since); }
+  // 投稿・上書きが終わった日時のキー（上書きは Posted At が変わらないので、Message の「上書き保存しました（日時）」も見る）
+  function npDoneKey(r) {
+    var a = npAtKey(r && r[10]);
+    var m = /上書き保存しました（([^）]+)）/.exec(String((r && r[12]) || ''));
+    var b = m ? npAtKey(m[1]) : '';
+    return b > a ? b : a;
+  }
+  function npDone(r, w) { return r[9] === 'Posted' && !!r[11] && (!w || !w.since || (String(r[10] || '') !== w.since && npDoneKey(r) !== w.since)); }
   function npWaitDel(id) { npWaitSet(npWaitList().filter(function (w) { return w.id !== id; })); }
   function npToast(title, url, c) {
     var box = document.getElementById('np-toasts');
@@ -5872,7 +5880,7 @@ function greet(name) {
       np.row = np.row || 1;
       document.getElementById('np-go').textContent = '予約を更新';
       var prev = (np.rows && npRowOf(np.rows, file.id)) || [];
-      var since = prev[9] === 'Posted' ? String(prev[10] || '') : '';
+      var since = prev[9] === 'Posted' ? npDoneKey(prev) : '';
       if (type !== '下書き保存') npWaitAdd(file.id, title, since || ' ', kicked, atMs); else npWaitDel(file.id);
       npRenderRowState(input.concat(['', '', '', '', '']), type !== '下書き保存' ? npWaitGet(file.id) : null);
       npSt(warn.length ? warn.join(' / ') : type === '下書き保存' ? (kicked ? '下書き保存を始めました' : '下書き保存の予約に登録しました') : '予約に登録しました。この画面は閉じても大丈夫です');
