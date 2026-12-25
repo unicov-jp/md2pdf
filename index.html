@@ -1263,8 +1263,36 @@ function greet(name) {
     }
   });
 
+  /* 箇条書きの中の「※」行は、前の項目に続く行にする（●を付けない） */
+  function mergeNoteLines(md) {
+    var lines = String(md || '').split('\n'), out = [], fence = null, col = -1;
+    for (var i = 0; i < lines.length; i++) {
+      var line = lines[i];
+      var f = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+      if (f) {
+        if (fence === null) fence = f[1].charAt(0); else if (f[1].charAt(0) === fence) fence = null;
+        out.push(line); col = -1; continue;
+      }
+      if (fence !== null) { out.push(line); continue; }
+      var m = /^( *)([-*+]|\d{1,9}[.)])([ \t]+)(.*)$/.exec(line);
+      if (m) {
+        var body = m[4].replace(/^[\s\u3000]+/, '');
+        if (col >= 0 && /^[※＊]/.test(body) && out.length && out[out.length - 1].trim()) {
+          out[out.length - 1] = out[out.length - 1].replace(/[ \t]+$/, '') + '  ';
+          out.push(new Array(col + 1).join(' ') + '\u3000' + body);
+          continue;
+        }
+        col = m[1].length + m[2].length + m[3].length;
+        out.push(line); continue;
+      }
+      if (line.trim() && !/^\s/.test(line) && (!out.length || !out[out.length - 1].trim())) col = -1;
+      out.push(line);
+    }
+    return out.join('\n');
+  }
+
   function mdToHtml(md) {
-    return DOMPurify.sanitize(marked.parse(md || ''));
+    return DOMPurify.sanitize(marked.parse(mergeNoteLines(md || '')));
   }
 
   function htmlToMd(html) {
@@ -6017,7 +6045,7 @@ function greet(name) {
     return out;
   }
   function mdToDocx(D, md) {
-    var tokens = marked.lexer(String(md || ''));
+    var tokens = marked.lexer(mergeNoteLines(String(md || '')));
     var jobs = [], numInst = 0;
     var B = function (color) { return { style: D.BorderStyle.SINGLE, size: 4, color: color || 'BFC5CD' }; };
     var paras = [];   // 置き場を含む段落の作り方（画像の読み込み後に作る）
