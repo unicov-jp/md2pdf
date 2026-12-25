@@ -445,6 +445,43 @@
     display: flex; align-items: center; justify-content: center; padding: 16px;
   }
   .dlg[hidden] { display: none; }
+  .toolbar h1 .app-ver { font-size: 11px; font-weight: normal; color: var(--muted); margin-left: 2px; }
+  /* 保存の確認（v6.30） */
+  #sv-dlg { z-index: 120; }
+  .np-adopt { border: 1px solid #d97706; background: rgba(217, 119, 6, .08); border-radius: 6px; padding: 8px 10px; font-size: 12px; line-height: 1.6; display: flex; gap: 8px; align-items: center; word-break: break-all; }
+  .np-adopt[hidden] { display: none; }
+  .np-adopt button { flex: 0 0 auto; white-space: nowrap; }
+  .sv-panel { width: 720px; max-height: 92vh; overflow: auto; }
+  .sv-lead { margin: 0 0 10px; font-size: 13px; }
+  .sv-tbl { border-collapse: collapse; width: 100%; font-size: 13px; margin-bottom: 10px; }
+  .sv-tbl th { text-align: left; color: var(--muted); font-weight: normal; width: 9em; padding: 3px 8px 3px 0; vertical-align: top; }
+  .sv-tbl td { padding: 3px 0; word-break: break-all; }
+  .sv-cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+  .sv-cap { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .sv-head { font-size: 12px; line-height: 1.6; border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; min-height: 4.8em; word-break: break-all; }
+  .sv-warn { border: 1px solid #d1242f; background: rgba(209,36,47,.08); color: var(--text); border-radius: 6px; padding: 8px 10px; font-size: 13px; margin-bottom: 10px; line-height: 1.6; }
+  .sv-warn strong { color: #d1242f; }
+  .sv-ok { display: flex !important; gap: 6px; margin-top: 6px; color: var(--text) !important; font-size: 13px !important; }
+  .sv-note { font-size: 12px; margin: 8px 0; }
+  .sv-diff summary { cursor: pointer; font-size: 13px; margin: 4px 0; }
+  .df { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px; line-height: 1.5; max-height: 260px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; padding: 4px 0; white-space: pre-wrap; word-break: break-all; }
+  .df > div { padding: 0 8px; }
+  .df-add { background: rgba(26,127,55,.12); }
+  .df-del { background: rgba(209,36,47,.12); text-decoration: line-through; text-decoration-color: rgba(209,36,47,.5); }
+  .df-gap { color: var(--muted); }
+  .sv-box { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; margin: 0 0 10px; display: grid; gap: 8px; }
+  .sv-box legend { font-size: 13px; padding: 0 4px; }
+  .ds-list { max-height: 240px; }
+  .ds-list li { display: flex; flex-direction: column; gap: 2px; cursor: pointer; }
+  .ds-list .meta { font-size: 11px; color: var(--muted); }
+  .dup-badge { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 8px; font-size: 10px; line-height: 16px; background: #d97706; color: #fff; vertical-align: middle; }
+  #lib-list li .meta-line { display: block; margin-top: 2px; }
+  #lib-list li .row2 .spacer { flex: 1; }
+  #lib-list li .drive-go { font-size: 11px; color: var(--accent); text-decoration: none; }
+  #lib-list li.dup { padding-left: 22px; cursor: pointer; background: rgba(217, 119, 6, .06); }
+  #lib-list li.dup .dup-name { font-size: 11px; color: #b45309; font-weight: 600; }
+  #lib-list li.dup .meta { font-size: 11px; color: #b45309; }
+
   .dlg-panel {
     background: var(--panel); color: var(--text); border-radius: 8px;
     max-width: 96vw; max-height: 94vh; display: flex; flex-direction: column;
@@ -512,7 +549,7 @@
 </head>
 <body>
 <header class="toolbar no-print">
-  <h1>Markdown to PDF</h1>
+  <h1 title="Markdown to PDF 第6版 v6.30（保存の確認・控え・保存先の固定）">Markdown to PDF <small class="app-ver">v6.30</small></h1>
   <button type="button" id="btn-lib" title="左のファイル一覧を出す／隠す">一覧</button>
   <button type="button" id="btn-new">新規</button>
   <span class="menu" id="m-open">
@@ -521,7 +558,7 @@
   <span class="menu" id="m-save">
     <button type="button" class="menu-btn primary" aria-haspopup="true">保存 ▾</button>
     <span class="menu-list" hidden>
-      <button type="button" data-act="save-md">Markdown（.md）</button>
+      <button type="button" data-act="save-md">Markdown（.md）<small class="save-to" id="save-md-to"></small></button>
       <button type="button" data-act="save-pdf">PDF（.pdf）<small class="save-to">Drive</small></button>
       <button type="button" data-act="save-docx">Word（.docx）<small class="save-to">Drive＋ローカル</small></button>
     </span>
@@ -555,7 +592,7 @@
   <button type="button" id="btn-users" title="設定: Google Drive の接続・フォルダ（URL）・取り込み、ユーザーの登録と権限">設定</button>
   <button type="button" id="btn-drive-settings" hidden title="Google Drive の接続設定">Drive設定</button>
   <button type="button" id="btn-print" title="ブラウザの印刷から「PDFに保存」（文字を選択できるPDF）">PDF出力（印刷）</button>
-  <input type="file" id="file-input" accept=".md,.markdown,.txt,text/markdown,text/plain" hidden>
+  <input type="file" id="file-input" accept=".md,.markdown,.txt,.docx,text/markdown,text/plain,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
   <input type="file" id="img-input" accept="image/*" hidden>
 </header>
 
@@ -848,6 +885,14 @@
   </div>
 </div>
 
+<!-- 保存の確認・保存先の選択・他の人の更新（v6.30） -->
+<div id="sv-dlg" class="dlg no-print" hidden>
+  <div class="dlg-panel narrow st sv-panel" role="dialog" aria-label="保存の確認">
+    <div class="dlg-bar"><strong id="sv-title">保存の確認</strong></div>
+    <div class="dlg-body" id="sv-body"></div>
+  </div>
+</div>
+
 <!-- note に投稿（予約表に登録） -->
 <div id="np-toasts" class="np-toasts no-print" aria-live="polite"></div>
 <div id="np-dlg" class="dlg no-print" hidden>
@@ -857,6 +902,7 @@
       <section class="st-sec">
         <div class="st-head"><h3 id="np-file">（記事）</h3></div>
         <div id="np-row-state" class="np-row-state" hidden></div>
+        <div id="np-adopt" class="np-adopt" hidden></div>
         <label class="st-field"><span>note アカウント</span><select id="np-acct"></select></label>
         <label class="st-field"><span>投稿方法</span><select id="np-type">
           <option value="予約投稿">予約投稿</option>
@@ -1520,6 +1566,7 @@ function greet(name) {
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify({
         md: mdEl.value,
+        boundId: bound() ? lib.current.id : '',   // この本文の保存先（本文と1組で残す）
         fileBase: fileBase,
         pageSize: pageSizeEl.value,
         margin: pageMarginEl.value
@@ -1574,7 +1621,14 @@ function greet(name) {
     if (pvPending) syncFromPreview();
   }
 
+  var docSeq = 0;          // 画面の本文を入れ替えるたびに増える（開く・取り込む・新規・ローカルから開く）
+  var pendingDest = null;  // 取り込んだ本文の保存先の候補 { folder, folderName, name }
+  var looseImport = '';    // 取り込んだだけで、まだ保存していない本文の元（ファイル名）
+  var initDoc = null;      // 起動時に自動保存から戻した本文と、そのときの保存先 { seq, boundId }（boundId が null なら v6.29 以前の自動保存）
   function setContent(md) {
+    docSeq++;   // 画面の本文が入れ替わった: これまでの保存先との結び付きは切れる（開いたファイルは libSelect で結び直す）
+    pendingDest = null;
+    looseImport = '';
     pvPending = false;
     mdEl.value = md;
     syncFromMarkdown();
@@ -1707,8 +1761,24 @@ function greet(name) {
 
   function readFile(file) {
     if (!file) return;
+    if (!discardOk(file.name)) return;
+    if (/\.docx$/i.test(file.name || '')) {
+      // ローカルの Word: Markdown にして開く。保存先は結び付けない（選び直す）
+      setStatus('Word を読み込み中: ' + file.name);
+      file.arrayBuffer().then(docxToMd).then(function (r) {
+        if (!r.md.trim()) throw new Error('本文が空でした');
+        driveFileId = '';
+        openText(r.md, file.name.replace(/\.docx$/i, '.md'));
+        libSelect(null);
+        looseImport = file.name;
+        setStatus('Word を取り込みました（まだ保存していません。「保存」→「Markdown」で保存先を選んでください）: ' + file.name + '　' + docxReport(r));
+        docxWarn(r, file.name);
+      }).catch(function (e) { setStatus('Word を読み込めませんでした: ' + ((e && e.message) || e)); });
+      return;
+    }
     var reader = new FileReader();
     reader.onload = function () {
+      // ローカルのファイルを開いたら、Drive のファイルとの結び付きは外す（保存先は選び直す）
       driveFileId = '';
       openText(reader.result, file.name);
       libSelect(null);
@@ -1767,7 +1837,14 @@ function greet(name) {
           setStatus((job.mime === 'application/pdf' ? 'PDFを生成中...' : 'Markdownを保存中...'));
           return job.make().then(function (blob) {
             if (dest === 'drive') {
-              return driveUpload(job.name, blob, job.mime, curFolderId()).then(function (r) { saved.push(job.name + (r && r.updated ? '（上書き）' : '')); });
+              // Markdown は名前で上書きしない（同じ名前があれば中止）。PDF は同じ名前に上書き
+              var up = job.mime === 'text/markdown'
+                ? driveFindInFolder(job.name, curFolderId()).then(function (ex) {
+                    if (ex) throw new Error('同じ名前のファイル「' + job.name + '」があるため、上書きしませんでした（そのファイルを一覧から開いて保存してください）');
+                    return driveCreateBlob(job.name, blob, job.mime, curFolderId(), {});
+                  })
+                : driveUpload(job.name, blob, job.mime, curFolderId());
+              return up.then(function (r) { saved.push(job.name + (r && r.updated ? '（上書き）' : '')); });
             }
             downloadBlob(blob, job.name);
             saved.push(job.name);
@@ -1834,6 +1911,8 @@ function greet(name) {
   function menuSync() {
     var hid = function (id) { var el = document.getElementById(id); return !el || el.hidden; };
     document.getElementById('m-open').hidden = hid('btn-open');   // クライアントは出さない
+    // Markdown の保存先: 開いている Drive のファイル（上書き）／保存先を選ぶ（取り込んだ本文など）／ローカル
+    document.getElementById('save-md-to').textContent = bound() ? 'Drive（上書き）' : (driveReady() && libConnectedNow() ? '保存先を選ぶ' : 'ローカル');
   }
   Array.prototype.forEach.call(document.querySelectorAll('.menu'), function (m) {
     var list = m.querySelector('.menu-list');
@@ -1855,7 +1934,8 @@ function greet(name) {
       if (act === 'open-drive') document.getElementById('btn-open-drive').click();
       else if (act === 'open-local') document.getElementById('btn-open').click();
       else if (act === 'save-md') {
-        if (lib.current) libUpdate();   // Google Drive のファイルに上書き
+        if (bound()) libUpdate();   // 開いている Google Drive のファイルに上書き（確認画面が出る）
+        else if (driveReady() && libConnectedNow()) openDestDlg();   // 保存先を選び直す
         else { flushAll(); downloadBlob(new Blob([mdEl.value], { type: 'text/markdown;charset=utf-8' }), (getBaseName() || 'document') + '.md'); refreshNoteLines(); setStatus('Markdown をダウンロードしました'); }
       } else if (act === 'save-pdf') savePdf();
       else if (act === 'save-docx') saveDocx();
@@ -2069,7 +2149,8 @@ function greet(name) {
       var k;
       for (k in (opts.headers || {})) headers[k] = opts.headers[k];
       headers.Authorization = 'Bearer ' + token;
-      return fetch(url, { method: opts.method || 'GET', headers: headers, body: opts.body }).then(function (r) {
+      // 保存前後の確認では必ず最新を読む（ブラウザのキャッシュは使わない）
+      return fetch(url, { method: opts.method || 'GET', headers: headers, body: opts.body, cache: 'no-store' }).then(function (r) {
         if (r.status === 401 && !retried) {
           driveToken = '';
           return driveFetch(url, opts, true);
@@ -2127,9 +2208,9 @@ function greet(name) {
     });
   }
   // 新しいファイルとして作る（同じ名前のファイルがあっても上書きしない）
-  function driveCreateBlob(name, blob, mimeType, folderId) {
-    // md2pdf が書き出したファイルの印（Word は「取り込む」の対象にしない）
-    var meta = { name: name, mimeType: mimeType, appProperties: { md2pdfExport: '1' } };
+  function driveCreateBlob(name, blob, mimeType, folderId, props) {
+    // md2pdf が書き出したファイルの印（Word は「取り込む」の対象にしない）。props を渡したときはそれを使う
+    var meta = { name: name, mimeType: mimeType, appProperties: props || { md2pdfExport: '1' } };
     if (folderId) meta.parents = [folderId];
     var boundary = 'md2pdf_' + Date.now();
     var head = '--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify(meta) +
@@ -2141,16 +2222,22 @@ function greet(name) {
   }
   /* ---------- 最新版だけを記事のフォルダに置き、古いものは同じフォルダの「99.old」へ ---------- */
   var OLD_DIR = '99.old', oldDirCache = {};
-  function driveQ(q, fields) {
-    return driveFetch('https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent(q) + '&fields=files(' + fields + ')&pageSize=100&supportsAllDrives=true&includeItemsFromAllDrives=true')
+  function driveQ(q, fields, orderBy) {
+    return driveFetch('https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent(q) + '&fields=files(' + fields + ')&pageSize=1000' +
+      (orderBy ? '&orderBy=' + encodeURIComponent(orderBy) : '') + '&supportsAllDrives=true&includeItemsFromAllDrives=true')
       .then(function (r) { return r.json(); }).then(function (j) { return j.files || []; });
   }
   function qStr(v) { return "'" + String(v).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'"; }
-  function driveOldDir(folderId) {
+  // 99.old フォルダを探す（無ければ ''。作らない）
+  function driveOldDirFind(folderId) {
     if (oldDirCache[folderId]) return Promise.resolve(oldDirCache[folderId]);
     return driveQ('name = ' + qStr(OLD_DIR) + " and mimeType = 'application/vnd.google-apps.folder' and trashed = false and " + qStr(folderId) + ' in parents', 'id,name')
-      .then(function (fs) {
-        if (fs[0]) return fs[0].id;
+      .then(function (fs) { if (fs[0]) oldDirCache[folderId] = fs[0].id; return fs[0] ? fs[0].id : ''; });
+  }
+  function driveOldDir(folderId) {
+    return driveOldDirFind(folderId)
+      .then(function (found) {
+        if (found) return found;
         return driveFetch('https://www.googleapis.com/drive/v3/files?supportsAllDrives=true&fields=id',
           { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: OLD_DIR, mimeType: 'application/vnd.google-apps.folder', parents: [folderId] }) })
           .then(function (r) { return r.json(); }).then(function (j) { return j.id; });
@@ -2842,6 +2929,7 @@ function greet(name) {
 
   function closeAnyDialog() {
     var closed = false;
+    if (!svDlg.hidden) { svClose(false); return true; }
     if (!atomDlg.hidden) { closeAtomDlg(); closed = true; }
     else if (!tmDlg.hidden) { closeTeamDlg(); closed = true; }
     else if (!npDlg.hidden) { closeNotePost(); closed = true; }
@@ -2883,7 +2971,7 @@ function greet(name) {
   var btnUpdate = document.getElementById('btn-update');
   var btnRollback = document.getElementById('btn-rollback');
   var LIB_OPEN_KEY = 'md2pdf:lib:open';
-  var FILE_FIELDS = 'id,name,mimeType,modifiedTime,size,version,webViewLink,lastModifyingUser(displayName),appProperties';
+  var FILE_FIELDS = 'id,name,mimeType,modifiedTime,createdTime,parents,size,version,webViewLink,lastModifyingUser(displayName),appProperties';
   var imgCache = {};        // 相対パス -> objectURL（一覧のフォルダの画像）
   var driveChildCache = {}; // "親ID/名前" -> ID
   var teamCfgLoaded = false;
@@ -2936,6 +3024,7 @@ function greet(name) {
   function fileFromMeta(f) {
     return {
       id: f.id, name: f.name, modifiedTime: f.modifiedTime || '', size: f.size, version: f.version || '',
+      createdTime: f.createdTime || '', parent: (f.parents && f.parents[0]) || '',   // 実際の親フォルダ（控えの置き場所に使う）
       webViewLink: f.webViewLink || '', lastModifiedBy: (f.lastModifyingUser && f.lastModifyingUser.displayName) || '',
       status: (f.appProperties && f.appProperties.md2pdfStatus) || '',
       noteUrl: (f.appProperties && f.appProperties.md2pdfNoteUrl) || '',   // 投稿した note 記事の URL
@@ -2972,7 +3061,7 @@ function greet(name) {
       .then(function (j) {
         return (j.files || []).filter(function (f) { return isTextName(f.name) || isWordFile(f); }).map(function (f) {
           var m = fileFromMeta(f);
-          if (isWordFile(f)) { m.word = true; m.mimeType = f.mimeType; m.exported = !!(f.appProperties && f.appProperties.md2pdfExport); }
+          if (isWordFile(f)) { m.word = true; m.mimeType = f.mimeType; m.exported = !!(f.appProperties && f.appProperties.md2pdfExport) && Math.abs(new Date(f.modifiedTime || 0) - new Date(f.createdTime || 0)) < 120000; }
           return m;
         });
       });
@@ -3038,7 +3127,8 @@ function greet(name) {
       .then(function (r) { return r.text(); });
   }
   function driveCreateText(name, text, folderId, folderName) {
-    return driveUpload(name, new Blob([text], { type: 'text/markdown;charset=utf-8' }), 'text/markdown', folderId || libFolderId())
+    // 新しいファイルとして作る（同じ名前のファイルがあっても上書きしない）
+    return driveCreateBlob(name, new Blob([text], { type: 'text/markdown;charset=utf-8' }), 'text/markdown', folderId || libFolderId(), {})
       .then(function (j) { return driveFileMeta(j.id).catch(function () { return { id: j.id, name: name }; }); })
       .then(function (m) { if (folderId && folderId !== libFolderId()) { m.folder = folderId; m.folderName = folderName || ''; } return m; });
   }
@@ -3141,6 +3231,19 @@ function greet(name) {
   }
   document.getElementById('btn-lib').addEventListener('click', function () { libSetOpen(libEl.hidden); });
 
+  // 一覧の「更新日時・サイズ・更新者」（今年のファイルは年を省く）
+  function fmtTimeShort(t) {
+    var d = t instanceof Date ? t : new Date(t);
+    if (isNaN(d.getTime())) return '';
+    var md = p2(d.getMonth() + 1) + '-' + p2(d.getDate()) + ' ' + p2(d.getHours()) + ':' + p2(d.getMinutes());
+    return d.getFullYear() === new Date().getFullYear() ? md : d.getFullYear() + '-' + md;
+  }
+  function libMetaText(f) {
+    return (f.modifiedTime ? '更新 ' + fmtTimeShort(f.modifiedTime) : '') + (f.size !== undefined && f.size !== null ? '　' + fmtSize(f.size) : '') + (f.lastModifiedBy ? '　' + f.lastModifiedBy : '');
+  }
+  function libMetaFull(f) {
+    return '最終更新: ' + (f.modifiedTime ? fmtTime(f.modifiedTime) : '不明') + '\nサイズ: ' + (f.size !== undefined && f.size !== null ? fmtSize(f.size) : '不明') + '\n更新者: ' + (f.lastModifiedBy || '不明') + '\nファイル名: ' + f.name;
+  }
   function libRenderList() {
     var q = (libFilterEl.value || '').trim().toLowerCase();
     var sf = libStFilterEl.value;   // '' すべて / 'none' 未設定 / 'notposted' 投稿済み以外 / ステータスの値
@@ -3149,7 +3252,7 @@ function greet(name) {
     var groups = libGroups();
     libStFilterSync(groups);
     // Word ファイル（取り込み待ち）: 同じフォルダに、Word より新しい同じ名前の .md があれば出さない
-    wordPending().forEach(function (w) {
+    (role === 'client' ? [] : wordPending()).forEach(function (w) {
       var t = wordTitle(w.name);
       if (q && t.toLowerCase().indexOf(q) < 0 && w.name.toLowerCase().indexOf(q) < 0) return;
       if (sf) return;   // ステータスで絞り込み中は出さない
@@ -3176,23 +3279,35 @@ function greet(name) {
       var li = document.createElement('li');
       li.setAttribute('data-name', f.name);
       li.setAttribute('data-id', f.id);
-      if (lib.current && g.files.some(function (x) { return x.id === lib.current.id; })) li.className = 'sel' + (isDirty() ? ' dirty' : '');
+      // 同じフォルダに同じ名前の .md がある（名前では新旧が分からない）
+      var dups = g.files.filter(function (x) { return x.name === f.name; });
+      // 選択の印: 開いているのが「同名の古い方」のときは、その行（下に出す）に付ける
+      var curIn = lib.current && g.files.some(function (x) { return x.id === lib.current.id; });
+      var curIsOldDup = curIn && lib.current.id !== f.id && dups.some(function (x) { return x.id === lib.current.id; });
+      if (curIn && !curIsOldDup) li.className = 'sel' + (isDirty() ? ' dirty' : '');
       var fn = document.createElement('span');
       fn.className = 'fn';
       fn.textContent = g.title;
+      if (dups.length > 1) {
+        var db = document.createElement('span'); db.className = 'dup-badge'; db.textContent = '同名あり ' + dups.length;
+        db.title = '同じフォルダに同じ名前のファイルが ' + dups.length + ' 本あります。いちばん新しく更新されたものを出しています（下に古い方）';
+        fn.appendChild(db);
+      }
+      // 更新日時・サイズ・更新者（1行で出す。全文はマウスを乗せると出る）
       var meta = document.createElement('span');
-      meta.className = 'meta';
-      meta.textContent = (fileDate(f.name) ? fmtDate8(fileDate(f.name)) + '版' : (f.modifiedTime ? fmtTime(f.modifiedTime) : '')) +
-        (g.files.length > 1 ? '（' + g.files.length + '版）' : '') + (f.lastModifiedBy ? '　' + f.lastModifiedBy : '') + (f.size !== undefined && f.size !== null ? '　' + fmtSize(f.size) : '');
+      meta.className = 'meta meta-line';
+      meta.textContent = libMetaText(f) + (g.files.length > dups.length ? '（' + g.files.length + '版）' : '');
+      meta.title = libMetaFull(f);
+      var dlink = null;
       if (f.webViewLink) {
-        var a = document.createElement('a');
-        a.href = f.webViewLink;
-        a.target = '_blank';
-        a.rel = 'noopener';
-        a.textContent = 'Drive';
-        a.title = 'Google Drive で開く';
-        a.addEventListener('click', function (e) { e.stopPropagation(); });
-        meta.appendChild(a);
+        dlink = document.createElement('a');
+        dlink.className = 'drive-go';
+        dlink.href = f.webViewLink;
+        dlink.target = '_blank';
+        dlink.rel = 'noopener';
+        dlink.textContent = 'Drive';
+        dlink.title = 'Google Drive で開く';
+        dlink.addEventListener('click', function (e) { e.stopPropagation(); });
       }
       // ステータス（同じタイトルの中で、最新のファイルに付いたもの。無ければ他の版に付いたもの）
       var stv = groupStatus(g);
@@ -3221,7 +3336,8 @@ function greet(name) {
       });
       var row2 = document.createElement('span');
       row2.className = 'row2';
-      row2.appendChild(meta);
+      if (dlink) row2.appendChild(dlink);
+      var sp = document.createElement('span'); sp.className = 'spacer'; row2.appendChild(sp);
       // 「note」ボタン: 投稿済みは note の記事へジャンプ（新しいタブ）、それ以外はグレーで押せない
       var nf = (stv === 'posted' || stv === 'overwrite') ? g.files.filter(function (x) { return x.noteUrl; })[0] : null;
       var go;
@@ -3240,10 +3356,27 @@ function greet(name) {
       row2.appendChild(go);
       row2.appendChild(stSel);
       li.appendChild(fn);
+      li.appendChild(meta);
       li.appendChild(row2);
       li.addEventListener('click', function () { libOpenFile(f); });
       libListEl.appendChild(li);
       shown++;
+      // 同名の古い方も出す（更新日時・サイズ・更新者で見分けて、開ける）
+      if (dups.length > 1) dups.forEach(function (x) {
+        if (x === f) return;
+        var dl = document.createElement('li');
+        dl.className = 'dup' + (lib.current && lib.current.id === x.id ? ' sel' + (isDirty() ? ' dirty' : '') : '');
+        dl.setAttribute('data-id', x.id);
+        dl.title = '同じ名前の古い方のファイルです（クリックで開く）';
+        var dn = document.createElement('span'); dn.className = 'fn dup-name'; dn.textContent = '同名の古い方';
+        var t = document.createElement('span'); t.className = 'meta meta-line';
+        t.textContent = libMetaText(x);
+        t.title = libMetaFull(x);
+        dl.appendChild(dn);
+        dl.appendChild(t);
+        dl.addEventListener('click', function () { libOpenFile(x); });
+        libListEl.appendChild(dl);
+      });
     });
     if (!shown) {
       var e = document.createElement('li');
@@ -3272,7 +3405,7 @@ function greet(name) {
       var m = document.createElement('span');
       m.className = 'vmeta';
       var t1 = document.createElement('span');
-      t1.textContent = (i === 0 ? '1つ前　' : (i + 1) + 'つ前　') + (v.label || fmtTime(v.time));
+      t1.textContent = (v.plain ? '' : (i === 0 ? '1つ前　' : (i + 1) + 'つ前　')) + (v.label || fmtTime(v.time));
       var t2 = document.createElement('span');
       t2.className = 'vsub';
       t2.textContent = (v.by ? v.by + '　' : '') + (v.size !== undefined ? fmtSize(v.size) : '');
@@ -3288,8 +3421,9 @@ function greet(name) {
     });
   }
   function libRefreshButtons() {
-    var cur = !!lib.current;
+    var cur = bound();
     btnUpdate.disabled = !cur;
+    btnUpdate.title = cur ? '「' + lib.current.name + '」に上書き保存（Ctrl+S。確認画面が出ます）' : '保存先が決まっていません（「保存」→「Markdown」で保存先を選んでください）';
     btnUpdate.classList.toggle('primary', cur);
     btnUpdate.classList.toggle('dirty', isDirty());
     document.querySelector('#m-save .menu-btn').classList.toggle('dirty', isDirty());
@@ -3314,12 +3448,14 @@ function greet(name) {
   mdEl.addEventListener('input', scheduleDirtyCheck);
   pvEl.addEventListener('input', scheduleDirtyCheck);
   window.addEventListener('beforeunload', function (e) {
-    if (isDirty()) { e.preventDefault(); e.returnValue = ''; }
+    if (isDirty() || (looseImport && !bound())) { e.preventDefault(); e.returnValue = ''; }
   });
 
   function libSelect(file, text) {
     if (((lib.current && lib.current.folder) || '') !== ((file && file.folder) || '')) clearImgCache();   // 画像は記事のフォルダごと
     lib.current = file || null;
+    if (file) { file.boundSeq = docSeq; looseImport = ''; }   // 今の本文の保存先はこのファイル
+    storageSet();
     lib.loadedText = file ? (typeof text === 'string' ? text : mdEl.value) : null;
     lib.versions = [];
     persistCurrent();
@@ -3331,10 +3467,14 @@ function greet(name) {
   function libLoadVersions() {
     var cur = lib.current;
     if (!cur) return Promise.resolve();
-    return driveRevisions(cur).then(function (revs) {
+    return Promise.all([driveRevisions(cur).catch(function () { return []; }), driveBackups(cur).catch(function () { return []; })]).then(function (r) {
+      var revs = r[0];
       if (!lib.current || lib.current.id !== cur.id) return;
-      // 先頭は今の内容なので、戻せる「前の版」はそれ以降。第5版: 古い日付のファイル（タイトル_yyyymmdd）も「前の版」に並べる
-      lib.versions = libMergeVersions(cur, revs.slice(1));
+      // 先頭は今の内容なので、戻せる「前の版」はそれ以降。99.old の控え（保存の前に作ったもの）も並べる
+      // 控えと同じ中身の Drive の版は、重ねて出さない
+      var covered = {};
+      r[1].forEach(function (b) { if (b.rev) covered[b.rev] = 1; });
+      lib.versions = libMergeVersions(cur, revs.slice(1).filter(function (v) { return !covered[v.id]; })).concat(r[1]).sort(function (a, b) { return b.time - a.time; });
       libRenderVersions();
       libRefreshButtons();
     }).catch(function (e) {
@@ -3362,6 +3502,7 @@ function greet(name) {
           // 他の人の更新を検知できるよう、読み込み時の modifiedTime は保つ
           found.modifiedTime = lib.current.modifiedTime || found.modifiedTime;
           found.version = lib.current.version || found.version;
+          found.boundSeq = lib.current.boundSeq;   // 本文との結び付きは引き継ぐ
           lib.current = found;
         }
       }
@@ -3380,12 +3521,16 @@ function greet(name) {
       setStatus('一覧を読めませんでした: ' + ((e && e.message) || e));
     });
   }
+  var libOpenSeq = 0;
   function libOpenFile(file) {
-    if (isDirty() && !confirm('「' + lib.current.name + '」の変更が保存されていません。破棄して「' + file.name + '」を開きますか？')) return;
+    if (!discardOk(file.name)) return;
     setStatus('読み込み中: ' + file.name);
+    var my = ++libOpenSeq;   // 続けて別のファイルを選んだら、前の読み込みは捨てる（本文と保存先がずれないように）
     return driveFileMeta(file.id).catch(function () { return file; }).then(function (meta) {
+      if (my !== libOpenSeq) return;
       if (file.folder) { meta.folder = file.folder; meta.folderName = file.folderName || ''; }   // サブフォルダの記事
       return driveReadText(meta).then(function (text) {
+        if (my !== libOpenSeq) return;
         driveFileId = meta.id;
         // 画像（images/…）は記事のフォルダから読むので、描く前に開くファイル（フォルダ）を決めておく
         if (((lib.current && lib.current.folder) || '') !== (meta.folder || '')) clearImgCache();
@@ -3396,64 +3541,387 @@ function greet(name) {
       });
     }).catch(function (e) { setStatus('開けませんでした: ' + ((e && e.message) || e)); });
   }
-  // 他の人が先に更新していないか（読み込んだときの modifiedTime と比べる）
-  function checkConflict(cur) {
-    return driveFileMeta(cur.id).then(function (meta) {
-      if (cur.modifiedTime && meta.modifiedTime && meta.modifiedTime !== cur.modifiedTime) {
-        var ok = confirm('「' + cur.name + '」は、あなたが開いたあとに更新されています。\n最終更新: ' + fmtTime(meta.modifiedTime) + (meta.lastModifiedBy ? '　' + meta.lastModifiedBy : '') +
-          '\n\nこのまま上書きしますか？（相手の内容は履歴に残ります。キャンセルして一覧から開き直すと相手の内容を確認できます）');
-        return ok ? meta : null;
-      }
-      return meta;
-    }, function () { return cur; });
+  /* ===== 安全な上書き（v6.30）: 保存先の固定・確認画面・保存直前の検査・控え ===== */
+  // 画面の本文が、いま選んでいる Drive のファイルのものか（本文を入れ替えると外れる）
+  function bound() { return !!(lib && lib.current && lib.current.boundSeq === docSeq); }
+  // 未保存の本文を捨ててよいか（記事の未保存の変更／取り込んだだけで保存していない本文）
+  function discardOk(next) {
+    if (lib.current && isDirty()) return confirm('「' + lib.current.name + '」の変更が保存されていません。破棄して「' + next + '」を開きますか？');
+    if (looseImport && !bound()) return confirm('「' + looseImport + '」から取り込んだ本文は、まだ保存していません。破棄して「' + next + '」を開きますか？');
+    return true;
   }
-  function libUpdate() {
-    if (!lib.current) { setStatus('一覧でファイルを選ぶか、「一覧に追加（新規ファイル）」で作ってください'); return Promise.resolve(); }
-    flushAll();
-    var cur = lib.current;
-    var text = mdEl.value;
-    btnUpdate.disabled = true;
-    setStatus('保存中: ' + cur.name);
-    // 第5版: 今日の日付のファイル（タイトル_yyyymmdd.md）に保存する（同じ日は上書き、日が変われば新しいファイル）
-    return libWriteDated(cur, text).then(function (newMeta) {
-      if (!newMeta) { setStatus('保存をやめました（一覧から開き直すと最新の内容を確認できます）'); return; }
-      libAdopt(newMeta, text);
-      refreshNoteLines();
-      // 同じフォルダの同じタイトルの古い Markdown（同名の重複・日付付き）は 99.old へ
-      return archiveOld(cur.folder || libFolderId(), newMeta.name || cur.name, newMeta.id || cur.id).catch(function () { return -1; }).then(function (moved) {
-      return libReload(true).then(libLoadVersions).then(function () {
-        setStatus('保存しました: ' + newMeta.name + '（前の内容は履歴に残しました' + (moved > 0 ? '。古いファイル ' + moved + ' 件を 99.old に移動' : moved < 0 ? '。古いファイルを 99.old に移せませんでした' : '') + '）');
+  function svChars(t) { return Array.from(String(t || '')).length; }
+  function svHead(t) { return Array.from(String(t || '').replace(/\s+/g, ' ').trim()).slice(0, 100).join(''); }
+  function svLines(t) { return String(t || '').split(/\r?\n/).map(function (x) { return x.trim(); }).filter(Boolean); }
+  // 比べるときの形（先頭の BOM を外し、UTF-8 で保存したときの文字にそろえる）
+  function svNorm(t) {
+    t = String(t || '').replace(/^\uFEFF/, '');
+    try { return new TextDecoder().decode(new TextEncoder().encode(t)); } catch (e) { return t; }
+  }
+  // 行の一致率: 同じ行（前後の空白は無視）がどれだけ共通しているか（0〜1）
+  function lineRatio(a, b) {
+    var la = svLines(a), lb = svLines(b), cnt = Object.create(null), hit = 0;
+    if (!la.length && !lb.length) return 1;
+    la.forEach(function (x) { cnt[x] = (cnt[x] || 0) + 1; });
+    lb.forEach(function (x) { if (cnt[x] > 0) { cnt[x]--; hit++; } });
+    return hit / Math.max(la.length, lb.length);
+  }
+  // 行の差分（LCS）。行数が多すぎるときは先頭から 1500 行まで
+  function lineDiff(a, b) {
+    var x = String(a || '').split(/\r?\n/).slice(0, 1500), y = String(b || '').split(/\r?\n/).slice(0, 1500);
+    var n = x.length, m = y.length, i, j, dp = [];
+    for (i = 0; i <= n; i++) { dp.push(new Uint16Array(m + 1)); }
+    for (i = n - 1; i >= 0; i--) for (j = m - 1; j >= 0; j--) dp[i][j] = x[i] === y[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    var out = []; i = 0; j = 0;
+    while (i < n && j < m) {
+      if (x[i] === y[j]) { out.push([' ', x[i]]); i++; j++; }
+      else if (dp[i + 1][j] >= dp[i][j + 1]) { out.push(['-', x[i]]); i++; }
+      else { out.push(['+', y[j]]); j++; }
+    }
+    while (i < n) out.push(['-', x[i++]]);
+    while (j < m) out.push(['+', y[j++]]);
+    return out;
+  }
+  function svDiffHtml(a, b) {
+    var d = lineDiff(a, b), html = [], ctx = 2, keep = d.map(function () { return false; });
+    d.forEach(function (r, k) { if (r[0] !== ' ') for (var q = Math.max(0, k - ctx); q <= Math.min(d.length - 1, k + ctx); q++) keep[q] = true; });
+    var gap = false;
+    d.forEach(function (r, k) {
+      if (!keep[k]) { if (!gap) html.push('<div class="df-gap">…</div>'); gap = true; return; }
+      gap = false;
+      html.push('<div class="df-' + (r[0] === '+' ? 'add' : r[0] === '-' ? 'del' : 'eq') + '">' + escapeHtml((r[0] === ' ' ? '  ' : r[0] + ' ') + r[1]) + '</div>');
+    });
+    return d.some(function (r) { return r[0] !== ' '; }) ? html.join('') : '<div class="df-eq">（行の違いはありません）</div>';
+  }
+  var svDlg = document.getElementById('sv-dlg'), svBody = document.getElementById('sv-body'), svTitle = document.getElementById('sv-title'), svDone = null, svBusy = false;
+  function svOpen(title, html) { svTitle.textContent = title; svBody.innerHTML = html; svDlg.hidden = false; }
+  function svClose(v) { svDlg.hidden = true; svBody.innerHTML = ''; var f = svDone; svDone = null; if (f) f(v); }
+  svDlg.addEventListener('click', function (e) { if (e.target === svDlg) svClose(false); });
+  function svWho(m) { return fmtTime(m.modifiedTime) + (m.size !== undefined && m.size !== null ? '　' + fmtSize(m.size) : '') + (m.lastModifyingUser && m.lastModifyingUser.displayName ? '　' + m.lastModifyingUser.displayName : ''); }
+  function svFolderName(folderId) {
+    if (!folderId) return Promise.resolve('');
+    if (folderId === libFolderId() && driveCfg.folderName) return Promise.resolve(driveCfg.folderName);
+    return driveGetMeta(folderId, 'name').then(function (j) { return (j && j.name) || ''; }).catch(function () { return ''; });
+  }
+  // 同じフォルダにある、同じタイトルの別の .md（同じ名前の重複・日付付き）
+  function svSiblings(target, folderId) {
+    if (!folderId) return Promise.resolve([]);
+    var title = fileTitle(target.name), ext = (/\.[^.]+$/.exec(target.name) || [''])[0].toLowerCase();
+    return driveQ(qStr(folderId) + " in parents and trashed = false and mimeType != 'application/vnd.google-apps.folder'", 'id,name,modifiedTime,size,lastModifyingUser(displayName)')
+      .then(function (fs) { return fs.filter(function (f) { return f.id !== target.id && (/\.[^.]+$/.exec(f.name) || [''])[0].toLowerCase() === ext && fileTitle(f.name) === title; }); })
+      .catch(function () { return []; });
+  }
+  // 保存の確認画面。戻り値: true（保存する）/ false（やめる）
+  function confirmSave(target, m, folderName, oldText, newText, opts, sibs) {
+    var hasOld = svLines(oldText).length > 0;
+    var ratio = lineRatio(oldText, newText), low = hasOld && ratio < 0.5;
+    var pct = Math.round(ratio * 100);
+    var newer = (sibs || []).filter(function (x) { return String(x.modifiedTime || '') > String(m.modifiedTime || ''); });
+    var needAck = low || newer.length > 0;
+    var rows = [
+      ['ファイル名', escapeHtml(m.name)],
+      ['フォルダ', escapeHtml(folderName || '（不明）')],
+      ['Drive の最終更新', escapeHtml(fmtTime(m.modifiedTime) + (m.lastModifyingUser && m.lastModifyingUser.displayName ? '　' + m.lastModifyingUser.displayName : ''))],
+      ['文字数', svChars(oldText).toLocaleString() + ' 字 → ' + svChars(newText).toLocaleString() + ' 字'],
+      ['行の一致率', hasOld ? pct + '%' : '（Drive の本文は空です）']
+    ];
+    var warn = '';
+    if (low) warn += '<p><strong>別の記事を上書きする可能性があります。</strong><br>Drive の今の本文と、保存する本文の行の一致率が ' + pct + '% です（50% 未満）。ファイル名と書き出しを確かめてください。</p>';
+    if (newer.length) warn += '<p><strong>同じ名前で、より新しいファイルがあります。</strong><br>古い方を開いていないか確かめてください。<br>' +
+      newer.map(function (x) { return escapeHtml(x.name + '（更新 ' + svWho(x) + '）'); }).join('<br>') + '</p>';
+    var sibNote = (sibs && sibs.length)
+      ? '<p class="sv-note sv-sib">同じフォルダに、同じタイトルの .md がほかに ' + sibs.length + ' 本あります' + (opts.archive ? '。保存すると、次のファイルは「99.old」に移ります（消しません）。' : '。') + '<br>' +
+        sibs.map(function (x) { return escapeHtml(x.name + '（更新 ' + svWho(x) + '）'); }).join('<br>') + '</p>' : '';
+    var html = (opts.label ? '<p class="sv-lead">' + escapeHtml(opts.label) + '</p>' : '') +
+      '<table class="sv-tbl">' + rows.map(function (r) { return '<tr><th>' + r[0] + '</th><td>' + r[1] + '</td></tr>'; }).join('') + '</table>' +
+      '<div class="sv-cmp"><div><div class="sv-cap">今の Drive の書き出し（100字）</div><div class="sv-head">' + escapeHtml(svHead(oldText)) + '</div></div>' +
+      '<div><div class="sv-cap">保存する本文の書き出し（100字）</div><div class="sv-head">' + escapeHtml(svHead(newText)) + '</div></div></div>' +
+      (needAck ? '<div class="sv-warn">' + warn + '<label class="sv-ok"><input type="checkbox" id="sv-ack"> 内容を確かめ、このファイルに上書きしてよいことを確認しました</label></div>' : '') +
+      sibNote +
+      '<details class="sv-diff"><summary>変更箇所を見る</summary><div class="df">' + svDiffHtml(oldText, newText) + '</div></details>' +
+      (hasOld ? '<p class="muted sv-note">上書きの前に、今の Drive の本文を同じフォルダの「99.old」に控えとして保存します（履歴の「戻す」から戻せます）。控えを作れないときは上書きしません。</p>' : '') +
+      '<div class="st-foot"><span class="spacer"></span><button type="button" id="sv-cancel">やめる</button><button type="button" id="sv-go" class="primary"' + (needAck ? ' disabled' : '') + '>' + (opts.goLabel || '上書き保存する') + '</button></div>';
+    return new Promise(function (resolve) {
+      svDone = resolve;
+      svOpen(opts.title || '保存の確認', html);
+      var go = document.getElementById('sv-go'), ack = document.getElementById('sv-ack');
+      if (ack) ack.addEventListener('change', function () { go.disabled = !ack.checked; });
+      document.getElementById('sv-cancel').addEventListener('click', function () { svClose(false); });
+      go.addEventListener('click', function () {
+        if (needAck && !confirm('本当に「' + m.name + '」に上書きしますか？' + (low ? '\n（行の一致率 ' + pct + '%）' : '') + (newer.length ? '\n（同じ名前で、より新しいファイルがあります）' : ''))) return;
+        svClose(true);
       });
+      (needAck ? document.getElementById('sv-cancel') : go).focus();
+    });
+  }
+  // 開いた後に他の人（別のタブを含む）が更新していたとき: 保存を止めて差分を出す
+  function showConflict(target, m, mine, theirs, drive) {
+    var html = '<div class="sv-warn"><p><strong>保存を止めました。</strong><br>「' + escapeHtml(m.name) + '」は、開いた後に更新されています（' + escapeHtml(fmtTime(m.modifiedTime) +
+      (m.lastModifyingUser && m.lastModifyingUser.displayName ? '　' + m.lastModifyingUser.displayName : '')) + '）。</p></div>' +
+      '<p class="sv-cap">開いたときの本文 → 今の Drive の本文（開いた後に入った変更）</p><div class="df">' + svDiffHtml(theirs, drive) + '</div>' +
+      '<p class="muted sv-note">自分の編集を残したいときは、「自分の本文をダウンロード」してから開き直し、もう一度直してください。</p>' +
+      '<div class="st-foot"><button type="button" id="sv-dl">自分の本文をダウンロード</button><span class="spacer"></span><button type="button" id="sv-cancel">閉じる</button><button type="button" id="sv-reopen" class="primary">Drive の最新を開き直す</button></div>';
+    return new Promise(function (resolve) {
+      svDone = resolve;
+      svOpen('ほかの更新があります', html);
+      document.getElementById('sv-dl').addEventListener('click', function () { downloadBlob(new Blob([mine], { type: 'text/markdown;charset=utf-8' }), fileTitle(m.name) + '_自分の編集.md'); });
+      document.getElementById('sv-cancel').addEventListener('click', function () { svClose(false); });
+      document.getElementById('sv-reopen').addEventListener('click', function () {
+        if (!confirm('画面の本文を捨てて、Drive の最新を開き直しますか？\n（残したいときは、先に「自分の本文をダウンロード」を押してください）')) return;
+        svClose(false); lib.loadedText = mdEl.value; pvPending = false; libOpenFile(target);
+      });
+    });
+  }
+  function svStamp() { var d = new Date(); return d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + '-' + p2(d.getHours()) + p2(d.getMinutes()) + p2(d.getSeconds()); }
+  // 控え: 今の Drive の本文を、同じフォルダの 99.old に「タイトル_控え_日時.md」で残す。作れなければエラー（呼び出し側は上書きしない）
+  function makeBackup(target, folderId, text, revId) {
+    var name = fileTitle(target.name) + '_控え_' + svStamp() + '.md';
+    return driveOldDir(folderId).then(function (oldId) {
+      if (!oldId) throw new Error('99.old フォルダを作れません');
+      return driveCreateBlob(name, new Blob([text], { type: 'text/markdown;charset=utf-8' }), 'text/markdown', oldId, { md2pdfBackupOf: target.id, md2pdfBackupRev: revId || '' })
+        .then(function (j) {
+          if (!j || !j.id) throw new Error('控えファイルを作れません');
+          // 控えの中身を読み戻して確かめる
+          return svVerify(j.id, text, 1).then(function (ok) {
+            if (!ok) throw new Error('控えファイルの中身を確かめられません');
+            return { id: j.id, name: name };
+          });
+        });
+    });
+  }
+  function svVerify(id, text, tries) {
+    var want = svNorm(text);
+    return driveDownload(id).then(function (b) { return b.text(); }).then(function (back) {
+      if (svNorm(back) === want) return true;
+      if (tries > 0) return new Promise(function (r) { setTimeout(r, 1500); }).then(function () { return svVerify(id, text, tries - 1); });
+      return false;
+    });
+  }
+  // 安全な上書き。戻り値: { meta, backup, same } / null（やめた・止めた）
+  //   opts.expect: { text }（開いたときの本文。Drive の今の本文がこれと違えば、ほかの更新として止める）
+  //   opts.mine: 止めたときに「自分の本文」としてダウンロードできる本文（省略時は text）
+  //   opts.archive: 保存後に、同じタイトルの別の .md を 99.old に移す（確認画面に出す）
+  function safeSave(target, text, opts) {
+    if (svBusy) { setStatus('保存の処理中です'); return Promise.resolve(null); }
+    svBusy = true;
+    return safeSaveRun(target, text, opts || {}).then(function (v) { svBusy = false; return v; }, function (e) { svBusy = false; throw e; });
+  }
+  function safeSaveRun(target, text, opts) {
+    var folderId = target.parent || target.folder || libFolderId();
+    setStatus('保存の前に Google Drive の状態を確認中: ' + target.name);
+    return driveGetMeta(target.id, 'id,name,mimeType,modifiedTime,size,version,trashed,parents,headRevisionId,lastModifyingUser(displayName)').then(function (m) {
+      if (!m || m.id !== target.id) throw new Error('ファイルが見つかりません');
+      if (m.trashed) {
+        setStatus('保存を中止しました: 「' + m.name + '」はゴミ箱にあります');
+        alert('「' + m.name + '」はゴミ箱にあります。保存を中止しました。\n（Drive でゴミ箱から戻すか、「保存」→「Markdown」で保存先を選び直してください）');
+        return null;
+      }
+      if (!/\.(md|markdown|txt)$/i.test(m.name || '') || String(m.mimeType || '').indexOf('application/vnd.google-apps') === 0) {
+        setStatus('保存を中止しました: Markdown のファイルではありません');
+        alert('「' + m.name + '」は Markdown のファイルではありません。保存を中止しました。');
+        return null;
+      }
+      var parentId = (m.parents && m.parents[0]) || folderId;
+      return Promise.all([driveDownload(target.id).then(function (b) { return b.text(); }), svFolderName(parentId), svSiblings({ id: m.id, name: m.name }, parentId)]).then(function (r) {
+        var cur = r[0], folderName = r[1], sibs = r[2];
+        var ex = opts.expect;
+        if (ex && typeof ex.text === 'string' && svNorm(cur) !== svNorm(ex.text)) {
+          setStatus('保存を止めました: 開いた後に「' + m.name + '」が更新されています');
+          return showConflict(target, m, opts.mine !== undefined ? opts.mine : text, ex.text, cur).then(function () { return null; });
+        }
+        if (svNorm(cur) === svNorm(text)) { setStatus('Drive の内容と同じため、保存は不要です: ' + m.name); return { meta: null, same: true, siblings: sibs }; }
+        return confirmSave(target, m, folderName, cur, text, opts, sibs).then(function (ok) {
+          if (!ok) { setStatus('保存をやめました'); return null; }
+          var hasOld = svNorm(cur).trim() !== '';
+          setStatus(hasOld ? '控えを作成中: ' + m.name : '保存中: ' + m.name);
+          var backup = hasOld ? makeBackup(target, parentId, cur, m.headRevisionId).catch(function (e) {
+            throw new Error('控えを作れなかったため、上書きしませんでした（' + ((e && e.message) || e) + '）');
+          }) : Promise.resolve(null);
+          return backup.then(function (bk) {
+            // 書く直前に、もう一度確かめる（確認画面を開いている間のゴミ箱・更新）
+            return driveGetMeta(target.id, 'id,modifiedTime,trashed').then(function (m2) {
+              if (m2.trashed) {
+                setStatus('保存を中止しました: 「' + m.name + '」がゴミ箱に移されました');
+                alert('「' + m.name + '」がゴミ箱に移されました。保存を中止しました。');
+                return null;
+              }
+              // 更新日時が変わっていたら、本文が変わっていないかを確かめる（ステータスの変更だけなら続ける）
+              var unchanged = m2.modifiedTime === m.modifiedTime ? Promise.resolve(true)
+                : driveDownload(target.id).then(function (b) { return b.text(); }).then(function (now) { return svNorm(now) === svNorm(cur); });
+              return unchanged.then(function (same) {
+                if (!same) {
+                  setStatus('保存を中止しました: 確認中に「' + m.name + '」が更新されました');
+                  alert('確認画面を開いている間に「' + m.name + '」が更新されました。保存を中止しました。\n開き直して、内容を確かめてください。');
+                  return null;
+                }
+                setStatus('保存中: ' + m.name);
+                return driveWriteText(target, text).then(function (meta) {
+                  return svVerify(target.id, text, 2).then(function (okv) {
+                    if (!okv) throw new Error('保存後の確認で、Drive の内容が保存した本文と一致しませんでした' + (bk ? '（前の本文の控え: 99.old/' + bk.name + '）' : ''));
+                    return { meta: meta, backup: bk, siblings: sibs };
+                  });
+                });
+              });
+            });
+          });
+        });
+      });
+    });
+  }
+  function svBackupNote(res) { return res && res.backup ? '前の本文は 99.old/' + res.backup.name + ' に控えました' : ''; }
+  // 保存先を選ぶ（取り込んだ本文・ローカルから開いた本文など、どのファイルにも結び付いていないとき）
+  function destFolders() {
+    var seen = {}, out = [];
+    var add = function (id, name) { if (!id || seen[id]) return; seen[id] = 1; out.push({ id: id, name: name || (id === libFolderId() ? (driveCfg.folderName || 'フォルダ') : id) }); };
+    if (pendingDest && pendingDest.folder) add(pendingDest.folder, pendingDest.folderName);
+    add(libFolderId(), driveCfg.folderName || 'フォルダ');
+    (lib.files || []).forEach(function (f) { if (f.folder) add(f.folder, f.folderName); });
+    return out;
+  }
+  function openDestDlg() {
+    if (!svDlg.hidden || svBusy) return;
+    flushAll();
+    var text = mdEl.value, seq = docSeq;
+    var folders = destFolders();
+    var defName = (pendingDest && pendingDest.name) || ((getBaseName() || 'document') + '.md');
+    var html = '<p class="sv-lead">いまの本文は、どのファイルにも結び付いていません（取り込んだ・ローカルから開いたなど）。保存先を選んでください。</p>' +
+      '<fieldset class="sv-box"><legend>新しいファイルとして保存</legend>' +
+      '<label class="st-field"><span>フォルダ</span><select id="ds-folder">' + folders.map(function (f) { return '<option value="' + escapeHtml(f.id) + '">' + escapeHtml(f.name) + '</option>'; }).join('') + '</select></label>' +
+      '<label class="st-field"><span>ファイル名</span><input type="text" id="ds-name" value="' + escapeHtml(defName) + '" spellcheck="false"></label>' +
+      '<div class="st-foot"><span class="spacer"></span><button type="button" id="ds-create" class="primary">新しく作る</button></div></fieldset>' +
+      '<fieldset class="sv-box"><legend>既存のファイルに上書き（確認画面が出ます）</legend>' +
+      '<input type="text" id="ds-q" class="wide" placeholder="ファイル名で絞り込み" spellcheck="false" autocomplete="off"><ul id="ds-list" class="od-list ds-list"></ul></fieldset>' +
+      '<div class="st-foot"><button type="button" id="ds-local">ローカルにダウンロード</button><span class="spacer"></span><button type="button" id="sv-cancel">閉じる</button></div>';
+    svDone = null;
+    svOpen('保存先を選ぶ', html);
+    var list = document.getElementById('ds-list'), q = document.getElementById('ds-q');
+    var render = function () {
+      var k = (q.value || '').trim().toLowerCase();
+      list.innerHTML = '';
+      (lib.files || []).filter(function (f) { return !k || f.name.toLowerCase().indexOf(k) >= 0; }).slice(0, 200).forEach(function (f) {
+        var li = document.createElement('li');
+        li.innerHTML = '<span class="fn">' + escapeHtml(f.name) + '</span><span class="meta">' + escapeHtml((f.folderName || driveCfg.folderName || '') + '　更新 ' + fmtTime(f.modifiedTime) + '　' + (f.size !== undefined && f.size !== null ? fmtSize(f.size) : '') + (f.lastModifiedBy ? '　' + f.lastModifiedBy : '')) + '</span>';
+        li.addEventListener('click', function () { svClose(); destOverwrite(f, text, seq); });
+        list.appendChild(li);
+      });
+      if (!list.children.length) list.innerHTML = '<li class="empty">一致するファイルがありません</li>';
+    };
+    q.addEventListener('input', render);
+    render();
+    document.getElementById('sv-cancel').addEventListener('click', function () { svClose(); });
+    document.getElementById('ds-local').addEventListener('click', function () {
+      downloadBlob(new Blob([text], { type: 'text/markdown;charset=utf-8' }), (sanitizeFileName(document.getElementById('ds-name').value.replace(/\.md$/i, '')) || 'document') + '.md');
+      setStatus('Markdown をダウンロードしました（Drive には保存していません）');
+    });
+    document.getElementById('ds-create').addEventListener('click', function () {
+      var folder = document.getElementById('ds-folder').value;
+      var folderName = (folders.filter(function (f) { return f.id === folder; })[0] || {}).name || '';
+      var name = sanitizeFileName(document.getElementById('ds-name').value.trim().replace(/\.md$/i, ''));
+      if (!name) { alert('ファイル名を入れてください'); return; }
+      name += '.md';
+      var btn = document.getElementById('ds-create');
+      btn.disabled = true;
+      driveQ(qStr(folder) + ' in parents and trashed = false and name = ' + qStr(name), 'id,name').then(function (fs) {
+        if (fs.length) {
+          btn.disabled = false;
+          alert('このフォルダには「' + name + '」がすでにあります。\n新しく作るときは別の名前にしてください。上書きするときは、下の一覧からそのファイルを選んでください（確認画面が出ます）。');
+          return;
+        }
+        svClose();
+        setStatus('作成中: ' + name);
+        return driveCreateText(name, text, folder === libFolderId() ? '' : folder, folderName).then(function (meta) {
+          if (folder !== libFolderId()) { meta.folder = folder; meta.folderName = folderName; }
+          return libReload(true).then(function () {
+            if (docSeq !== seq) { setStatus('新しいファイルとして保存しました: ' + name + '（保存中に別の本文を開いたため、画面はそのままです）'); return; }
+            var f = (lib.files || []).filter(function (x) { return x.id === meta.id; })[0] || meta;
+            if (folder !== libFolderId()) { f.folder = folder; f.folderName = folderName; }
+            fileBase = sanitizeFileName(name.replace(/\.md$/i, ''));
+            libSelect(f, text);
+            setStatus('新しいファイルとして保存しました: ' + name + '（' + folderName + '）');
+          });
+        });
+      }).catch(function (e) { btn.disabled = false; alert('作れませんでした: ' + ((e && e.message) || e)); });
+    });
+  }
+  function destOverwrite(f, text, seq) {
+    safeSave(f, text, { title: '上書きの確認', label: 'いまの本文で「' + f.name + '」を上書きします。', archive: true }).then(function (res) {
+      if (!res) return;
+      if (docSeq !== seq) return libReload(true);
+      var meta = res.same ? f : res.meta;
+      if (f.folder) { meta.folder = f.folder; meta.folderName = f.folderName; }
+      fileBase = sanitizeFileName(String(meta.name || f.name).replace(/\.(md|markdown|txt)$/i, ''));
+      libSelect(meta, text);
+      return (res.same ? Promise.resolve(0) : archiveOld(f.parent || f.folder || libFolderId(), meta.name || f.name, meta.id).catch(function () { return -1; })).then(function (moved) {
+        return libReload(true).then(libLoadVersions).then(function () {
+          setStatus(res.same ? 'Drive の内容と同じでした。保存先を「' + meta.name + '」にしました' : '上書き保存しました: ' + meta.name + '（' + [svBackupNote(res), moved > 0 ? '古いファイル ' + moved + ' 件を 99.old に移動' : moved < 0 ? '古いファイルを 99.old に移せませんでした' : ''].filter(Boolean).join('。') + '）');
+        });
       });
     }).catch(function (e) {
+      alert('保存できませんでした: ' + ((e && e.message) || e));
       setStatus('保存できませんでした: ' + ((e && e.message) || e));
-    }).then(function () { libRefreshButtons(); });
+    });
+  }
+  // 戻り値: true（保存した・保存不要）/ false（やめた・止めた・保存先が無い）
+  function libUpdate() {
+    if (!bound()) {
+      if (driveReady() && libConnectedNow() && (mdEl.value || pvPending)) openDestDlg();
+      else setStatus('一覧でファイルを選ぶか、「一覧に追加（新規ファイル）」で作ってください');
+      return Promise.resolve(false);
+    }
+    flushAll();
+    var cur = lib.current, text = mdEl.value, seq = docSeq;
+    btnUpdate.disabled = true;
+    return safeSave(cur, text, { expect: { text: lib.loadedText }, archive: true }).then(function (res) {
+      if (!res) return false;
+      if (docSeq !== seq) { setStatus('保存しました: ' + cur.name + '（保存中に別の本文を開いたため、画面はそのままです）'); return libReload(true).then(function () { return true; }); }
+      if (res.same) { lib.loadedText = text; persistCurrent(); libRenderList(); return true; }
+      var newMeta = res.meta;
+      libAdopt(newMeta, text);
+      refreshNoteLines();
+      // 同じフォルダの同じタイトルの古い Markdown（同じ名前の重複・日付付き）は 99.old へ
+      return archiveOld(cur.parent || cur.folder || libFolderId(), newMeta.name || cur.name, newMeta.id || cur.id).catch(function () { return -1; }).then(function (moved) {
+        return libReload(true).then(libLoadVersions).then(function () {
+          setStatus('保存しました: ' + newMeta.name + '（' + [svBackupNote(res), moved > 0 ? '古いファイル ' + moved + ' 件を 99.old に移動' : moved < 0 ? '古いファイルを 99.old に移せませんでした' : ''].filter(Boolean).join('。') + '）');
+          return true;
+        });
+      });
+    }).catch(function (e) {
+      alert('保存できませんでした: ' + ((e && e.message) || e));
+      setStatus('保存できませんでした: ' + ((e && e.message) || e));
+      return false;
+    }).then(function (v) { libRefreshButtons(); return v; });
   }
   function libRestore(v, index) {
     var cur = lib.current;
     if (!cur || !v) return Promise.resolve();
-    var label = (index === 0 ? '1つ前の版' : (index + 1) + 'つ前の版') + '（' + fmtTime(v.time) + (v.by ? '　' + v.by : '') + '）';
-    if (!confirm('「' + cur.name + '」を ' + label + ' に戻しますか？\n今の内容も履歴に残るので、あとで戻せます。')) return Promise.resolve();
+    if (!bound()) { setStatus('いまの本文は「' + cur.name + '」と結び付いていません。一覧から開き直してください'); return Promise.resolve(); }
+    flushAll();
+    var label = v.plain ? (v.label || fmtTime(v.time)) : (index === 0 ? '1つ前の版' : (index + 1) + 'つ前の版') + '（' + (v.label || fmtTime(v.time)) + (v.by ? '　' + v.by : '') + '）';
+    if (isDirty() && !confirm('「' + cur.name + '」には保存していない変更があります。\n' + label + ' に戻すと、その変更は破棄されます。続けますか？')) return Promise.resolve();
     btnRollback.disabled = true;
-    setStatus('戻しています: ' + label);
-    // 第5版: 古い日付のファイルの内容、または当日の版の内容を、今日の日付のファイルとして書く
-    return (v.kind === 'file' ? driveReadText(v) : driveReadRevision(cur, v)).then(function (text) {
-      return libWriteDated(cur, text).then(function (newMeta) {
-        if (!newMeta) { setStatus('Rollback をやめました'); return; }
-        driveFileId = newMeta.id;
+    setStatus('前の版を読み込み中: ' + label);
+    var seq = docSeq, mine = mdEl.value;
+    return (v.kind === 'file' || v.kind === 'backup' ? driveReadText(v) : driveReadRevision(cur, v)).then(function (text) {
+      return safeSave(cur, text, { title: 'Rollback の確認', label: '「' + cur.name + '」を ' + label + ' の本文に戻します。', goLabel: 'この版に戻す',
+        expect: { text: lib.loadedText }, mine: mine }).then(function (res) {
+        if (!res) return;
+        if (docSeq !== seq) return libReload(true);
+        var newMeta = res.same ? cur : res.meta;
         openText(text, newMeta.name);
         libAdopt(newMeta, text);
         return libReload(true).then(libLoadVersions).then(function () {
-          setStatus('Rollback しました: ' + newMeta.name + ' を ' + label + ' の内容に戻しました');
+          setStatus('Rollback しました: ' + newMeta.name + ' を ' + label + ' の本文に戻しました' + (res.backup ? '（戻す前の本文は 99.old/' + res.backup.name + '）' : ''));
         });
       });
     }).catch(function (e) {
+      alert('Rollback できませんでした: ' + ((e && e.message) || e));
       setStatus('Rollback できませんでした: ' + ((e && e.message) || e));
     }).then(function () { libRefreshButtons(); });
   }
   function libRollback() {
     if (!lib.current || !lib.versions.length) return;
-    libRestore(lib.versions[0], 0);
+    // 「同じ名前の別ファイル」ではない、いちばん新しい前の版に戻す
+    for (var i = 0; i < lib.versions.length; i++) if (!lib.versions[i].plain) { libRestore(lib.versions[i], i); return; }
   }
   function libNewFile() {
     if (!driveReady() || !libFolderId()) { setStatus('先に Google Drive に接続して、チームのフォルダを選んでください'); return; }
@@ -3462,11 +3930,14 @@ function greet(name) {
     if (!name) return;
     name = sanitizeFileName(name);
     if (!isTextName(name)) name += '.md';
-    if (lib.files.some(function (f) { return f.name === name; }) && !confirm('同じ名前のファイルがあります。上書きしますか？')) return;
     flushAll();
-    var text = mdEl.value;
+    var text = mdEl.value, seq = docSeq;
     setStatus('作成中: ' + name);
-    driveCreateText(name, text).then(function (file) {
+    driveFindInFolder(name, libFolderId()).then(function (ex) {
+      if (ex) { alert('同じ名前のファイル「' + name + '」があります。\n新規作成では上書きしません。別の名前にするか、そのファイルを開いて保存してください。'); throw new Error('同じ名前のファイルがあります'); }
+      return driveCreateText(name, text);
+    }).then(function (file) {
+      if (docSeq !== seq) return libReload(true).then(function () { setStatus('一覧に追加しました: ' + name); });
       driveFileId = file.id;
       fileBase = sanitizeFileName(name.replace(/\.(md|markdown|txt)$/i, ''));
       storageSet();
@@ -3513,15 +3984,22 @@ function greet(name) {
   function libConnected() { onDriveToken(); return Promise.resolve(); }
   function restoreCurrent() {
     if (lib.current) return Promise.resolve();
+    var seq0 = docSeq;
     return idbGet('current').then(function (c) {
       if (!c || !c.id) return;
+      if (lib.current || docSeq !== seq0) return;   // 待っている間に別の本文を開いた
       var found = lib.files.filter(function (f) { return f.id === c.id; })[0];
       if (!found) return;
       var base = sanitizeFileName(String(c.name || '').replace(/\.(md|markdown|txt)$/i, ''));
       if (fileBase !== base) return;   // 別のファイルを編集中（または自動保存が無い）なら触らない
+      // 起動時に自動保存から戻した本文が、このファイルのものと確かめられるときだけ結び直す（別のタブの本文・同じ名前の別ファイルと取り違えない）
+      if (!initDoc || docSeq !== initDoc.seq) return;
+      if (initDoc.boundId !== null) { if (initDoc.boundId !== c.id) return; }
+      else if (lineRatio(c.text || '', mdEl.value) < 0.5) return;   // v6.29 以前の自動保存: 開いたときの本文と大きく違えば結び直さない
       found.modifiedTime = c.modifiedTime || found.modifiedTime;
       found.version = c.version || found.version;
       lib.current = found;
+      found.boundSeq = docSeq;
       lib.loadedText = c.text || '';
       driveFileId = found.id;
       lib.versions = [];
@@ -3529,6 +4007,7 @@ function greet(name) {
       libRenderList();
       libRenderVersions();
       libLoadVersions();
+      storageSet();
       setStatus('前回のファイルを選び直しました: ' + found.name + (isDirty() ? '（未保存の変更があります）' : ''));
     }).catch(function () { /* ignore */ });
   }
@@ -5041,42 +5520,45 @@ function greet(name) {
     var p = function (x) { return ('0' + (x || '0')).slice(-2); };
     return m[1] + p(m[2]) + p(m[3]) + p(m[4]) + p(m[5]) + p(m[6]);
   }
+  // 99.old の控え（md2pdf が保存の前に作ったもの）。appProperties の md2pdfBackupOf で、このファイルの控えだけを探す
+  function driveBackups(cur) {
+    var folderId = cur.parent || cur.folder || libFolderId();
+    if (!folderId) return Promise.resolve([]);
+    var fields = 'id,name,modifiedTime,createdTime,size,appProperties,lastModifyingUser(displayName)';
+    return driveOldDirFind(folderId).then(function (oldId) {
+      if (!oldId) return [];
+      var base = qStr(oldId) + ' in parents and trashed = false';
+      return driveQ(base + " and appProperties has { key='md2pdfBackupOf' and value=" + qStr(cur.id) + ' }', fields, 'createdTime desc').catch(function () {
+        // 印で探せないときは、名前（タイトル_控え_日時.md）で探す
+        var head = fileTitle(cur.name) + '_控え_';
+        return driveQ(base, fields, 'createdTime desc').then(function (fs) { return fs.filter(function (f) { return f.name.indexOf(head) === 0; }); });
+      });
+    }).then(function (fs) {
+      return fs.map(function (f) {
+        var t = new Date(f.createdTime || f.modifiedTime || 0).getTime();
+        return { kind: 'backup', id: f.id, name: f.name, time: t, size: f.size, by: (f.lastModifyingUser && f.lastModifyingUser.displayName) || '',
+          rev: (f.appProperties && f.appProperties.md2pdfBackupRev) || '', label: fmtTime(f.createdTime || f.modifiedTime) + ' の上書き前（控え）' };
+      });
+    });
+  }
   function libMergeVersions(cur, revs) {
     var title = fileTitle(cur.name);
     var list = revs.map(function (v) { v.kind = 'rev'; v.label = fmtTime(v.time); return v; });
     lib.files.forEach(function (f) {
       if (f.id === cur.id || fileTitle(f.name) !== title || (f.folder || '') !== (cur.folder || '')) return;
       if (fileDate(f.name) && fileDate(cur.name) && fileDate(f.name) > fileDate(cur.name)) return;   // 今より新しい日付は「前の版」ではない
+      // 日付付き（タイトル_yyyymmdd）は「その日の版」、同じ名前の別ファイルは「同じ名前の別ファイル」として出す
       list.push({ kind: 'file', id: f.id, name: f.name, time: new Date(f.modifiedTime || 0).getTime(), size: f.size, by: f.lastModifiedBy || '',
-        label: (fileDate(f.name) ? fmtDate8(fileDate(f.name)) + '版' : f.name) });
+        plain: !fileDate(f.name), label: (fileDate(f.name) ? fmtDate8(fileDate(f.name)) + '版' : '同じ名前の別ファイル（更新 ' + fmtTime(f.modifiedTime) + '）') });
     });
     list.sort(function (a, b) { return b.time - a.time; });
     return list;
   }
-  // 今日の日付のファイルに書く。開いているのが今日のファイルならそのまま上書き（他の人の更新は確認）、違えば今日のファイルを作る（あれば確認して上書き）
-  function libWriteDated(cur, text) {
-    // 1ファイルで完結: 開いているファイルにそのまま上書きする（日付は付けない。前の内容は Google Drive の版として残る）
-    return checkConflict(cur).then(function (meta) { return meta ? driveWriteText(cur, text) : null; });
-  }
-  function libWriteDatedOld(cur, text) {
-    var name = fileTitle(cur.name) + '_' + todayStamp() + '.md';
-    return checkConflict(cur).then(function (ok) {
-      // 開いていたファイルが他の人に更新されていれば、新しい日付のファイルを作る前にも知らせる
-      if (!ok) return null;
-      var dir = cur.folder || libFolderId();
-      return driveFindInFolder(name, dir).then(function (existing) {
-        if (!existing) return driveCreateText(name, text, cur.folder, cur.folderName);
-        return driveFileMeta(existing).then(function (meta) {
-          var ok2 = confirm('今日の版「' + name + '」はすでにあります。\n最終更新: ' + fmtTime(meta.modifiedTime) + (meta.lastModifiedBy ? '　' + meta.lastModifiedBy : '') +
-            '\n\n上書きしますか？（前の内容は履歴に残ります）');
-          return ok2 ? driveWriteText(meta, text) : null;
-        });
-      });
-    });
-  }
   function libAdopt(meta, text) {
     if (meta.id && lib.current && lib.current.folder && !meta.folder) { meta.folder = lib.current.folder; meta.folderName = lib.current.folderName; }
     lib.current = meta.id ? meta : lib.current;
+    lib.current.boundSeq = docSeq;
+    looseImport = '';
     lib.loadedText = text;
     driveFileId = lib.current.id;
     fileBase = sanitizeFileName(String(lib.current.name || '').replace(/\.(md|markdown|txt)$/i, ''));
@@ -5816,31 +6298,44 @@ function greet(name) {
   }
   // 本文の「公開日：yyyy年mm月dd日／最終更新日：yyyy年mm月dd日」を書き換える（無ければそのまま）
   //   初めての投稿: 公開日・最終更新日とも投稿日。投稿済みの記事: 公開日はそのまま、最終更新日を投稿日に
-  var NP_PUB = /(公開日\s*[：:]\s*)(\d{4}|yyyy)年(\d{1,2}|mm)月(\d{1,2}|dd)日/;
-  var NP_UPD = /(最終更新日\s*[：:]\s*)(\d{4}|yyyy)年(\d{1,2}|mm)月(\d{1,2}|dd)日/;
+  // 日付は、数字のほか yyyy/mm/dd、◯（◯・○・〇）の置き場（20◯◯年◯月◯日、2026年◯月◯日）も対象にする
+  var NP_C = '◯○〇';
+  var NP_YMD = '(\\d{4}|yyyy|[\\d' + NP_C + ']{4})年(\\d{1,2}|mm|[' + NP_C + ']{1,2})月(\\d{1,2}|dd|[' + NP_C + ']{1,2})日';
+  var NP_PUB = new RegExp('(公開日\\s*[：:]\\s*)' + NP_YMD);
+  var NP_UPD = new RegExp('(最終更新日\\s*[：:]\\s*)' + NP_YMD);
+  var NP_LINE = new RegExp('公開日\\s*[：:][^\\n]*?最終更新日\\s*[：:]\\s*' + NP_YMD.replace(/\(/g, '(?:'));
   // 本文の「公開日：…／最終更新日：…」の部分（無ければ ''）
   function npDateLine(md) {
-    var m = /公開日\s*[：:][^\n]*?最終更新日\s*[：:]\s*(?:\d{4}|yyyy)年(?:\d{1,2}|mm)月(?:\d{1,2}|dd)日/.exec(md || '');
+    var m = NP_LINE.exec(md || '');
     if (m) return m[0];
     var a = NP_PUB.exec(md || ''), b = NP_UPD.exec(md || '');
     return [a ? a[0] : '', b ? b[0] : ''].filter(Boolean).join('／');
   }
-  function npStampDates(md, day, posted) {
+  // 最初に note に投稿した日（分かるとき）: [yyyy, mm, dd]
+  function npFirstPostDay(file, row) {
+    var m = /(\d{4})\D(\d{1,2})\D(\d{1,2})/.exec(String((file && file.postedAt) || (row && row[10]) || ''));
+    return m ? [m[1], npPad(+m[2]), npPad(+m[3])] : null;
+  }
+  // pubDay: 投稿済みの記事で、公開日がまだ置き場（◯ など）のままのときに入れる日（最初に投稿した日。分からなければ投稿日）
+  function npStampDates(md, day, posted, pubDay) {
     var ds = day[0] + '年' + day[1] + '月' + day[2] + '日';
+    var ps = pubDay ? pubDay[0] + '年' + pubDay[1] + '月' + pubDay[2] + '日' : ds;
     md = md.replace(NP_PUB, function (all, head, y, m, d) {
-      var real = /^\d/.test(y) && /^\d/.test(m) && /^\d/.test(d);
-      return posted && real ? head + y + '年' + npPad(+m) + '月' + npPad(+d) + '日' : head + ds;
+      var real = /^\d{4}$/.test(y) && /^\d{1,2}$/.test(m) && /^\d{1,2}$/.test(d);
+      if (!posted) return head + ds;
+      return real ? head + y + '年' + npPad(+m) + '月' + npPad(+d) + '日' : head + ps;
     });
     return md.replace(NP_UPD, function (all, head) { return head + ds; });
   }
   function npSyncWhen() { document.getElementById('np-when').hidden = document.getElementById('np-type').value !== '予約投稿'; }
   function openNotePost() {
     if (role !== 'master' || !driveCfg.noteQueue) return;
-    if (!lib.current) { setStatus('note に投稿するには、左の一覧から記事を開いてください'); return; }
+    if (!bound()) { setStatus('note に投稿するには、左の一覧から記事を開いてください'); return; }
     flushAll();
     np.file = lib.current;
     document.getElementById('np-file').textContent = fileTitle(np.file.name);
     var rs = document.getElementById('np-row-state'); rs.hidden = true; rs.innerHTML = '';
+    var ad = document.getElementById('np-adopt'); ad.hidden = true; ad.innerHTML = ''; np.adopt = null;
     document.getElementById('np-go').disabled = true;
     npSt('予約を読み込み中...');
     npDlg.hidden = false;
@@ -5852,6 +6347,7 @@ function greet(name) {
       np.rows = rows;
       np.row = 0;
       rows.forEach(function (r, i) { if (npFileIdOf(r[4]) === np.file.id) np.row = i + 2; });   // 見出しが1行目
+      if (!np.row) npAdoptOffer(rows);
       var cur = np.row ? rows[np.row - 2] : [];
       var last = '';
       try { last = localStorage.getItem('md2pdf-note-acct') || ''; } catch (e) { /* ignore */ }
@@ -5895,6 +6391,53 @@ function greet(name) {
       npSt('');
     }).catch(function (e) { npSt('予約を読めませんでした: ' + ((e && e.message) || e)); });
   }
+  // この記事の行が無いとき: 同じタイトルの note 記事の行が、別のファイル（作り直す前のファイル・ゴミ箱に移したファイルなど）を
+  // 指していれば、いま開いているファイルへの付け替えを案内する（付け替えないと、その note 記事を上書きできない）
+  function npAdoptOffer(rows) {
+    var myTitle = fileTitle(np.file.name), cands = [];
+    rows.forEach(function (r, i) {
+      var fid = npFileIdOf(r && r[4]);
+      if (!fid || fid === np.file.id) return;
+      if (String(r[3] || '').replace(NP_ASOF, '').trim() !== myTitle) return;
+      if (!(r[13] || r[11])) return;   // note の記事ができている行だけ
+      cands.push({ index: i + 2, row: r, fileId: fid });
+    });
+    if (cands.length !== 1) return;
+    var a = cands[0], box = document.getElementById('np-adopt');
+    np.adopt = a;
+    var t = document.createElement('span');
+    t.textContent = 'このタイトルの note 記事（' + (a.row[11] || 'URL なし') + '）の予約は、別のファイルを指しています。このファイルの内容で上書きするには、予約を付け替えてください。';
+    var b = document.createElement('button'); b.type = 'button'; b.textContent = 'このファイルに付け替える';
+    b.addEventListener('click', npAdopt);
+    box.appendChild(t); box.appendChild(b);
+    box.hidden = false;
+  }
+  function npAdopt() {
+    var a = np.adopt, file = np.file;
+    if (!a || !file) return;
+    npSt('元のファイルを確認中...');
+    driveGetMeta(a.fileId, 'id,name,trashed').then(function (m) { return m; }, function () { return null; }).then(function (m) {
+      var state = !m ? '見つかりません（削除されたか、見られません）' : m.trashed ? 'ゴミ箱にあります' : 'いまも別のファイルとして残っています';
+      npSt('');
+      if (!confirm('note の記事「' + (a.row[3] || '') + '」\n' + (a.row[11] || '') + '\n\nこの記事の予約は、いま別のファイルを指しています。\n元のファイル: ' + state +
+        '\n\n予約を、いま開いている「' + file.name + '」に付け替えますか？\n（付け替えると、このファイルの内容でこの note 記事を上書きできます。本文がこの記事のものであることを確かめてから進めてください）')) return;
+      npSt('予約を付け替え中...');
+      return npQueueSave(function (data) {
+        var r = data.sheets['予約表'][a.index - 1];
+        if (!r || npFileIdOf(r[4]) !== a.fileId) throw new Error('予約表が変わっています。この画面を開き直してください');
+        r[4] = npFileUrl(file.id);
+        if (data.md2pdfChanges && data.md2pdfChanges[a.fileId]) delete data.md2pdfChanges[a.fileId];
+      }).then(function () {
+        return driveSetNoteProps(file.id, 'posted', a.row[11] || undefined, a.row[10] ? String(a.row[10]) : undefined).catch(function () { /* ステータスは次の確認で付く */ });
+      }).then(function () {
+        lib.files.forEach(function (f) { if (f.id === file.id) { f.status = 'posted'; if (a.row[11]) f.noteUrl = a.row[11]; if (a.row[10]) f.postedAt = String(a.row[10]); } });
+        if (lib.current && lib.current.id === file.id) { lib.current.status = 'posted'; if (a.row[11]) lib.current.noteUrl = a.row[11]; }
+        libRenderList();
+        setStatus('note の予約を「' + file.name + '」に付け替えました');
+        openNotePost();
+      });
+    }).catch(function (e) { npSt('付け替えできませんでした: ' + ((e && e.message) || e)); });
+  }
   function closeNotePost() { npDlg.hidden = true; }
   function doNotePost() {
     var acct = document.getElementById('np-acct').value;
@@ -5916,18 +6459,19 @@ function greet(name) {
     var atMs = type === '予約投稿' ? new Date(date + 'T' + time + ':00').getTime() : 0;
     // 1. 変更があれば先に保存（投稿ツールは Drive のファイルを読む）
     // 本文の公開日・最終更新日（下書き保存のときは変えない）
-    if (type !== '下書き保存' && lib.current && lib.current.id === file.id) {
+    if (type !== '下書き保存' && bound() && lib.current.id === file.id) {
       flushAll();
       var prevRow = (np.rows && npRowOf(np.rows, file.id)) || [];
       var wasPosted = prevRow[9] === 'Posted' || file.status === 'posted';
       var beforeLine = npDateLine(mdEl.value);
-      var stamped = npStampDates(mdEl.value, npPostDay(), wasPosted);
+      var stamped = npStampDates(mdEl.value, npPostDay(), wasPosted, wasPosted ? npFirstPostDay(file, prevRow) : null);
       npChgSet(file.id, beforeLine ? { before: beforeLine, after: npDateLine(stamped) } : null);
       if (stamped !== mdEl.value) { mdEl.value = stamped; syncFromMarkdown(); histCommit(); }
       if (!beforeLine) warn.push('本文に「公開日：…／最終更新日：…」が見つからないため、日付は変えていません');
     } else if (type === '下書き保存') npChgSet(file.id, null);
-    var saved = (lib.current && lib.current.id === file.id && isDirty()) ? (npSt('記事を保存中...'), libUpdate()) : Promise.resolve();
-    saved.then(function () {
+    var saved = (bound() && lib.current.id === file.id && isDirty()) ? (npSt('記事を保存中...（確認画面で「上書き保存する」を押してください）'), libUpdate()) : Promise.resolve();
+    saved.then(function (ok) {
+      if (ok === false) throw new Error('記事の保存をやめたため、note の予約は登録していません');
       // 2. 予約キューに書く（この記事の行があれば入力の列だけ書き換え、無ければ末尾に追加）
       npSt('予約を書き込み中...');
       var rowNo = 0;
@@ -6030,25 +6574,16 @@ function greet(name) {
       return !md || (md.modifiedTime && w.modifiedTime && new Date(w.modifiedTime) > new Date(md.modifiedTime));
     });
   }
-  function wordToHtml(w) {
-    if (w.mimeType === GDOC_MIME) {
-      return driveFetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(w.id) + '/export?mimeType=text/html')
-        .then(function (r) { return r.text(); }).then(function (html) { return { html: html, images: (html.match(/<img\b/gi) || []).length }; });
-    }
-    var images = 0;
-    return Promise.all([loadMammoth(), driveDownload(w.id).then(function (b) { return b.arrayBuffer(); })]).then(function (r) {
-      var M = r[0];
-      return M.convertToHtml({ arrayBuffer: r[1] }, {
-        // 画像は取り込まない（Markdown が大きくなりすぎるため）。数だけ数えて知らせる
-        convertImage: M.images.imgElement(function () { images++; return Promise.resolve({ src: '' }); })
-      }).then(function (res) { return { html: res.value, images: images }; });
-    });
-  }
-  // HTML を Markdown に（Google ドキュメントの書き出しに付く余計な装飾は外す）
-  function wordHtmlToMd(html) {
+  // Word から変換した HTML を Markdown に
+  function wordHtmlToMd(html, left) {
     var doc = new DOMParser().parseFromString(html, 'text/html');
     Array.prototype.forEach.call(doc.querySelectorAll('style,script,meta,title'), function (el) { el.remove(); });
-    Array.prototype.forEach.call(doc.querySelectorAll('img'), function (el) { el.replaceWith(doc.createTextNode('［画像］')); });
+    // 画像: 元の場所が分かるものは目印（MD2PDFIMG）に置き換え済み。残っているものは「［画像］」の目印にして数える（呼び出し側で警告）
+    Array.prototype.forEach.call(doc.querySelectorAll('img'), function (el) {
+      var alt = (el.getAttribute('alt') || '').trim();
+      el.replaceWith(doc.createTextNode('［画像' + (alt ? '：' + alt : '') + '］'));
+      if (left) left.n++;
+    });
     // Google ドキュメントの太字・斜体は span の style で来るので、strong / em にする
     Array.prototype.forEach.call(doc.querySelectorAll('span[style]'), function (sp) {
       var st = sp.getAttribute('style') || '';
@@ -6104,35 +6639,201 @@ function greet(name) {
   function wordImport(w, btn) {
     if (wordBusy) return;
     if (!libConnectedNow() && !driveReady()) { setStatus('Google Drive に接続してください'); return; }
-    var title = prompt('「' + w.name + '」を Markdown にして、同じフォルダに保存します。\n保存する名前（.md は不要）:', wordTitle(w.name));
-    if (title === null) return;
-    title = sanitizeFileName(title.trim().replace(/\.md$/i, ''));
-    if (!title) { setStatus('名前を入れてください'); return; }
+    if (!discardOk(w.name)) return;
     var fo = wordFolderOf(w);
-    var exist = (lib.files || []).filter(function (f) { return (f.folder || libFolderId()) === fo && f.name === title + '.md'; })[0];
-    if (exist && !confirm('同じフォルダに「' + exist.name + '」があります。Word の内容で上書きしますか？\n（前の内容は Google Drive の版の履歴と、md2pdf の「戻す」から戻せます）')) return;
-    if (lib.current && isDirty() && !confirm('「' + lib.current.name + '」の変更が保存されていません。破棄して取り込みますか？')) return;
     wordBusy = true; if (btn) btn.disabled = true;
     setStatus('Word を読み込み中: ' + w.name);
-    var imgs = 0;
-    wordToHtml(w).then(function (r) {
-      imgs = r.images;
-      var md = wordHtmlToMd(r.html);
-      if (!md.trim()) throw new Error('本文が空でした');
-      setStatus('Markdown を保存中: ' + title + '.md');
-      return exist ? driveWriteText(exist, md).then(function () { return exist; }) : driveCreateText(title + '.md', md, fo, w.folderName);
-    }).then(function (file) {
-      return libReload(true).then(function () {
-        var f = (lib.files || []).filter(function (x) { return x.id === file.id; })[0] || file;
-        if (w.folder) { f.folder = w.folder; f.folderName = w.folderName || ''; }
-        lib.current = null;   // 未保存の確認は済んでいる
-        return libOpenFile(f);
-      });
-    }).then(function () {
-      setStatus('Word から取り込みました: ' + title + '.md' + (imgs ? '（画像 ' + imgs + ' 枚は取り込んでいません。必要なら「挿入」から入れてください）' : ''));
+    // Google ドキュメントも Word（.docx）に書き出してから、同じ手順で Markdown にする
+    var p = (w.mimeType === GDOC_MIME
+      ? driveFetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(w.id) + '/export?mimeType=' + encodeURIComponent('application/vnd.openxmlformats-officedocument.wordprocessingml.document'))
+      : driveFetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(w.id) + '?alt=media&supportsAllDrives=true'))
+      .then(function (r) { return r.arrayBuffer(); }).then(docxToMd);
+    p.then(function (r) {
+      if (!r.md.trim()) throw new Error('本文が空でした');
+      // 取り込んだ本文は、どのファイルにも結び付けない（保存先は選び直す）
+      driveFileId = '';
+      fileBase = sanitizeFileName(wordTitle(w.name));
+      setContent(r.md);
+      libSelect(null);
+      looseImport = w.name;
+      pendingDest = { folder: fo, folderName: w.folderName || '', name: wordTitle(w.name) + '.md' };
+      setStatus('Word から取り込みました（まだ保存していません）: ' + w.name + '　' + docxReport(r));
+      docxWarn(r, w.name);
+      openDestDlg();
     }).catch(function (e) {
       setStatus('取り込めませんでした: ' + ((e && e.message) || e));
     }).then(function () { wordBusy = false; if (btn) btn.disabled = false; });
+  }
+  // 取り込みの結果（残せたもの）
+  function docxReport(r) {
+    var a = [];
+    if (r.hrs) a.push('区切り線 ' + r.hrs);
+    if (r.imgs) a.push('画像 ' + r.imgs);
+    if (r.links) a.push('リンク付き画像 ' + r.links);
+    return a.length ? '（' + a.join('・') + ' を残しました）' : '';
+  }
+  // 残せなかった要素の警告（件数と種類）
+  function docxWarn(r, name) {
+    var a = Object.keys(r.lost || {}).filter(function (k) { return r.lost[k] > 0; }).map(function (k) { return '・' + k + '： ' + r.lost[k] + ' 件'; });
+    if (a.length) alert('「' + name + '」の取り込みで、そのまま残せなかった要素があります。\n\n' + a.join('\n') + '\n\n元のファイルと見比べて、必要なら手で入れ直してください。');
+  }
+  var JSZIP_URL = 'https://cdn.jsdelivr.net/npm/jszip@3.10.2/dist/jszip.min.js', jszipLoading = null;
+  function loadJsZip() {
+    if (window.JSZip) return Promise.resolve(window.JSZip);
+    if (!jszipLoading) jszipLoading = loadScript(JSZIP_URL).then(function () { return window.JSZip; }, function (e) { jszipLoading = null; throw e; });
+    return jszipLoading;
+  }
+  // Word の中身（XML）のうち、変換（mammoth）で消えてしまう要素を、消えない目印の文字に置き換えておく
+  //   区切り線（空の段落の罫線・水平線の図形・「---」だけの段落・本文の段落の下罫線）→ MD2PDFHR
+  //   画像 → MD2PDFIMG{n}X（代替文字・元の画像の場所・リンク先は別に控える）
+  var OX = { w: 'http://schemas.openxmlformats.org/wordprocessingml/2006/main', r: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships',
+    a: 'http://schemas.openxmlformats.org/drawingml/2006/main', wp: 'http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing',
+    pic: 'http://schemas.openxmlformats.org/drawingml/2006/picture', m: 'http://schemas.openxmlformats.org/officeDocument/2006/math' };
+  var LOST_IMG = '画像（元の画像の場所が分からないため、目印「［画像］」を残しました）';
+  var LOST_LINKIMG = 'リンク付き画像（元の画像の場所が分からないため、目印「［画像］」とリンク先を残しました）';
+  function docxPrepare(buf) {
+    return loadJsZip().then(function (JSZip) { return JSZip.loadAsync(buf); }).then(function (zip) {
+      var docF = zip.file('word/document.xml');
+      if (!docF) throw new Error('Word（.docx）のファイルではありません');
+      var relF = zip.file('word/_rels/document.xml.rels');
+      return Promise.all([docF.async('string'), relF ? relF.async('string') : Promise.resolve('')]).then(function (r) {
+        var xml = new DOMParser().parseFromString(r[0], 'application/xml');
+        if (xml.getElementsByTagName('parsererror').length) throw new Error('Word（.docx）の中身を読めません');
+        var rels = {};
+        if (r[1]) Array.prototype.forEach.call(new DOMParser().parseFromString(r[1], 'application/xml').getElementsByTagName('Relationship'), function (e) { rels[e.getAttribute('Id')] = e.getAttribute('Target'); });
+        var W = OX.w, imgs = [], hrs = 0, lost = {};
+        var attr = function (el, ns, name) { return el ? (el.getAttributeNS(ns, name) || el.getAttribute((ns === W ? 'w:' : 'r:') + name) || '') : ''; };
+        var kid = function (el, name) { for (var c = el ? el.firstChild : null; c; c = c.nextSibling) if (c.nodeType === 1 && c.namespaceURI === W && c.localName === name) return c; return null; };
+        var mkRun = function (text) { var rr = xml.createElementNS(W, 'w:r'), t = xml.createElementNS(W, 'w:t'); t.setAttribute('xml:space', 'preserve'); t.textContent = text; rr.appendChild(t); return rr; };
+        var mkHr = function () { var np = xml.createElementNS(W, 'w:p'); np.appendChild(mkRun('MD2PDFHR')); return np; };
+        var textOf = function (p) { return Array.prototype.map.call(p.getElementsByTagNameNS(W, 't'), function (e) { return e.textContent; }).join(''); };
+        // 段落に直接付いた罫線（上下左右）
+        var borders = function (p) {
+          var bdr = kid(kid(p, 'pPr'), 'pBdr'), o = {};
+          ['top', 'bottom', 'left', 'right'].forEach(function (k) { var b = kid(bdr, k); o[k] = !!b && !/^(nil|none)$/.test(attr(b, W, 'val')); });
+          return o;
+        };
+        var isHeading = function (p) {
+          var ppr = kid(p, 'pPr');
+          return /^(heading|title|subtitle|見出し|表題|副題)/i.test(attr(kid(ppr, 'pStyle'), W, 'val')) || !!kid(ppr, 'outlineLvl');
+        };
+        var body = xml.getElementsByTagNameNS(W, 'body')[0];
+        var paras = Array.prototype.filter.call(body ? body.childNodes : [], function (n) { return n.nodeType === 1 && n.namespaceURI === W && n.localName === 'p'; });   // 本文の直下の段落だけ（表の中などは対象外）
+        paras.forEach(function (p, i) {
+          var txt = textOf(p).trim(), bd = borders(p);
+          var hasDrawing = p.getElementsByTagNameNS(W, 'drawing').length > 0;
+          var vhr = Array.prototype.some.call(p.getElementsByTagName('v:rect'), function (e) { return e.getAttribute('o:hr') === 't'; });
+          var hasPict = p.getElementsByTagNameNS(W, 'pict').length > 0 && !vhr;
+          var empty = !txt && !hasDrawing && !hasPict;
+          var boxed = bd.left || bd.right;
+          if ((empty && (vhr || ((bd.bottom || bd.top) && !boxed))) || /^(-{3,}|\*{3,}|_{3,}|[─━]{3,})$/.test(txt)) {
+            // 区切り線だけの段落 → 目印だけの段落にする（段落の書式は外す）
+            while (p.firstChild) p.removeChild(p.firstChild);
+            p.appendChild(mkRun('MD2PDFHR'));
+            hrs++;
+            return;
+          }
+          // 本文の段落の下に引いた線（Word で「---」と Enter で入れた線は、上の段落の下罫線になる）
+          if (txt && bd.bottom && !bd.top && !boxed && !isHeading(p)) {
+            var nx = paras[i + 1];
+            if (nx && nx.previousSibling === p && borders(nx).bottom && textOf(nx).trim()) return;   // 同じ罫線の段落が続くときは、最後の段落の下にだけ線が出る
+            var bdr = kid(kid(p, 'pPr'), 'pBdr');
+            if (bdr) bdr.parentNode.removeChild(bdr);
+            p.parentNode.insertBefore(mkHr(), p.nextSibling);
+            hrs++;
+          }
+        });
+        Array.prototype.slice.call(xml.getElementsByTagNameNS(W, 'drawing')).forEach(function (d) {
+          if (!d.getElementsByTagNameNS(OX.pic, 'pic').length) {
+            // 図形・グラフ・テキストボックス。テキストボックスの文字は、Word が一緒に入れている予備の形（Fallback）があるときだけ取り込まれる
+            var ch = d.parentNode;
+            while (ch && ch.localName !== 'Choice' && ch.localName !== 'p') ch = ch.parentNode;
+            var fb = !!(ch && ch.localName === 'Choice' && Array.prototype.some.call(ch.parentNode.childNodes, function (n) { return n.localName === 'Fallback'; }));
+            var key = d.getElementsByTagNameNS(W, 'txbxContent').length ? (fb ? '' : 'テキストボックス（中の文字は取り込めません）') : '図形・グラフ';
+            if (key) lost[key] = (lost[key] || 0) + 1;
+            return;
+          }
+          var pr = d.getElementsByTagNameNS(OX.wp, 'docPr')[0];
+          var title = pr ? (pr.getAttribute('title') || '') : '', descr = pr ? (pr.getAttribute('descr') || '') : '';
+          // 元の画像の場所: md2pdf が Word に書き出すときに、代替テキストのタイトルと説明の末尾へ「md2pdf:場所」と入れている
+          var inDescr = /(?:^|\s)md2pdf:(.+)$/.exec(descr);
+          var src = (/^md2pdf:/.test(title) ? title.slice(7) : (inDescr ? inDescr[1] : (/^https?:\/\//.test(title) ? title : ''))).trim();
+          descr = descr.replace(/(?:^|\s)md2pdf:.+$/, '').trim();
+          if (!/^https?:\/\//i.test(src) && /^[a-z][a-z0-9+.\-]*:/i.test(src)) src = '';   // http(s) と相対パス以外は使わない
+          var link = '';
+          var hc = pr && pr.getElementsByTagNameNS(OX.a, 'hlinkClick')[0];
+          if (hc) link = rels[attr(hc, OX.r, 'id')] || '';
+          var up = d.parentNode;
+          while (up && up.localName !== 'hyperlink' && up.localName !== 'p') up = up.parentNode;
+          if (!link && up && up.localName === 'hyperlink') link = rels[attr(up, OX.r, 'id')] || '';
+          if (!/^(https?:|mailto:)/i.test(link)) link = '';
+          var run = d.parentNode;
+          while (run && run.localName !== 'r') run = run.parentNode;
+          if (!run) return;
+          imgs.push({ alt: descr, src: src, link: link });
+          run.parentNode.replaceChild(mkRun('MD2PDFIMG' + (imgs.length - 1) + 'X'), run);
+        });
+        // 中身のないリンク（v6.29 以前の md2pdf が書き出した Word では、リンク付き画像がこの形で抜けている）→ 目印とリンク先を残す
+        Array.prototype.slice.call(xml.getElementsByTagNameNS(W, 'hyperlink')).forEach(function (h) {
+          if (textOf(h).trim() || h.getElementsByTagNameNS(W, 'drawing').length || h.getElementsByTagNameNS(W, 'pict').length) return;
+          var href = rels[attr(h, OX.r, 'id')] || '';
+          if (!/^(https?:|mailto:)/i.test(href)) return;
+          while (h.firstChild) h.removeChild(h.firstChild);
+          imgs.push({ alt: '', src: '', link: href });
+          h.appendChild(mkRun('MD2PDFIMG' + (imgs.length - 1) + 'X'));
+        });
+        // 取り込めない・そのままは残らない要素を数える
+        lost['数式'] = xml.getElementsByTagNameNS(OX.m, 'oMath').length - xml.getElementsByTagNameNS(OX.m, 'oMathPara').length;
+        if (lost['数式'] < 0) lost['数式'] = 0;
+        lost['コメント（取り込みません）'] = xml.getElementsByTagNameNS(W, 'commentReference').length;
+        var isRunLevel = function (e) { return e.parentNode && e.parentNode.localName !== 'rPr' && e.parentNode.localName !== 'trPr' && e.parentNode.localName !== 'numPr'; };
+        var nIns = Array.prototype.filter.call(xml.getElementsByTagNameNS(W, 'ins'), isRunLevel).length;
+        var nDel = Array.prototype.filter.call(xml.getElementsByTagNameNS(W, 'del'), isRunLevel).length;
+        lost['変更履歴（追加は反映・削除は反映した形で取り込みました）'] = nIns + nDel;
+        zip.file('word/document.xml', new XMLSerializer().serializeToString(xml));
+        return zip.generateAsync({ type: 'arraybuffer' }).then(function (out) { return { buf: out, imgs: imgs, hrs: hrs, lost: lost }; });
+      });
+    });
+  }
+  // 目印を Markdown に戻す（区切り線は ---、画像は ![代替文字](場所)、リンク付きは [![代替文字](場所)](リンク先)）
+  function docxRestoreMarks(md, imgs, res) {
+    var out = function (im, href) {
+      if (!im) return '';
+      var link = href || im.link;
+      var alt = String(im.alt || '').replace(/[\[\]\r\n]/g, ' ').trim();
+      if (!im.src) {
+        var k = link ? LOST_LINKIMG : LOST_IMG;
+        res.lost[k] = (res.lost[k] || 0) + 1;
+        var ph = '［画像' + (alt ? '：' + alt : '') + '］';
+        return link ? '[' + ph + '](' + link + ')' : ph;
+      }
+      var x = '![' + alt + '](' + (/[\s()<>]/.test(im.src) ? '<' + im.src.replace(/[<>]/g, '') + '>' : im.src) + ')';
+      if (link) { res.links++; return '[' + x + '](' + link + ')'; }
+      res.imgs++; return x;
+    };
+    md = md.replace(/^[ \t>]*\\?MD2PDFHR[ \t]*$/gm, '---');
+    md = md.replace(/\\?MD2PDFHR/g, '\n\n---\n\n');   // 念のため: 段落の途中などに残った目印
+    md = md.replace(/\[(?:\\?\s)*MD2PDFIMG(\d+)X(?:\\?\s)*\]\(<?([^)\s>]*)>?(?:\s+"[^"]*")?\)/g, function (m0, n, href) { return out(imgs[+n], href); });
+    md = md.replace(/MD2PDFIMG(\d+)X/g, function (m0, n) { return out(imgs[+n], ''); });
+    return md.replace(/\n{3,}/g, '\n\n').replace(/^\n+/, '');
+  }
+  // .docx → { md, hrs, imgs, links, lost }
+  function docxToMd(buf) {
+    var res = { md: '', hrs: 0, imgs: 0, links: 0, lost: {} };
+    return Promise.all([loadMammoth(), docxPrepare(buf)]).then(function (r) {
+      var M = r[0], prep = r[1];
+      res.hrs = prep.hrs; res.lost = prep.lost;
+      return M.convertToHtml({ arrayBuffer: prep.buf }, {
+        // 目印に置き換えられなかった画像（古い形式など）は、代替文字だけ受け取って目印にする
+        convertImage: M.images.imgElement(function (image) { return Promise.resolve({ src: '', alt: (image && image.altText) || '' }); })
+      }).then(function (o) {
+        var left = { n: 0 };
+        var md = wordHtmlToMd(o.value, left);
+        res.md = docxRestoreMarks(md, prep.imgs, res);
+        if (left.n) res.lost[LOST_IMG] = (res.lost[LOST_IMG] || 0) + left.n;
+        return res;
+      });
+    });
   }
 
   /* ---------- Word（.docx）で保存: Markdown を Word の書式（見出し・表・箇条書きなど）に置き換えてダウンロード ---------- */
@@ -6144,12 +6845,12 @@ function greet(name) {
     return docxLoading;
   }
   // 保存の名前: Drive の記事ならファイル名（日付なし）、それ以外は見出し
-  function exportBaseName() { return sanitizeFileName((lib.current ? fileTitle(lib.current.name) : getBaseName()) || 'document'); }
+  function exportBaseName() { return sanitizeFileName((bound() ? fileTitle(lib.current.name) : getBaseName()) || 'document'); }
   // ダウンロードと同時に、Drive の記事と同じフォルダにも保存する（同じ名前があれば上書き。前の内容は Drive の版に残る）
   // 書き出したファイルを、Drive の記事と同じフォルダに保存する（local: ローカルにもダウンロードする）
   // Drive の記事を開いていないとき・Drive に保存できなかったときは、ローカルにダウンロードする
   function exportBlob(blob, fileName, mime, label, local) {
-    if (!lib.current || !driveReady()) {
+    if (!bound() || !driveReady()) {
       downloadBlob(blob, fileName);
       setStatus(label + 'をダウンロードしました（Google Drive の記事を開いていないため Drive には保存していません）: ' + fileName);
       return Promise.resolve();
@@ -6173,7 +6874,15 @@ function greet(name) {
     loadDocx().then(function (D) {
       return mdToDocx(D, mdEl.value).then(function (doc) { return D.Packer.toBlob(doc); });
     }).then(function (blob) {
-      return exportBlob(blob, name + '.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Word（.docx）', true);
+      // 同じ名前の、まだ取り込んでいない Word（先方から戻ったものなど）があるときは、99.old に移す前に確かめる
+      var fileName = name + '.docx';
+      var pend = bound() ? wordPending().filter(function (w) { return wordFolderOf(w) === curFolderId() && w.name === fileName; }) : [];
+      if (pend.length && !confirm('同じフォルダに、まだ取り込んでいない Word「' + fileName + '」（更新 ' + fmtTime(pend[0].modifiedTime) + '）があります。\n\nOK: その Word を 99.old に移して、新しい Word を Drive に保存する\nキャンセル: Drive には保存せず、ローカルにだけダウンロードする')) {
+        downloadBlob(blob, fileName);
+        setStatus('Word（.docx）をローカルにダウンロードしました（Drive には保存していません）: ' + fileName);
+        return;
+      }
+      return exportBlob(blob, fileName, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Word（.docx）', true);
     }).catch(function (e) { setStatus('Word ファイルを作れませんでした: ' + ((e && e.message) || e)); });
   }
   function savePdf() {
@@ -6195,7 +6904,7 @@ function greet(name) {
     return el.value.replace(/([^\x00-\x7F])\n(?=[^\x00-\x7F])/g, '$1').replace(/\n/g, ' ');
   }
   // プレビューに出ている画像（Drive の画像は読み込み済み）からデータを取る
-  function dxImage(D, href) {
+  function dxImage(D, href, alt) {
     var imgs = pvEl.querySelectorAll('img'), img = null;
     for (var i = 0; i < imgs.length; i++) {
       var a = imgs[i].getAttribute('data-src') || imgs[i].getAttribute('src');
@@ -6206,7 +6915,12 @@ function greet(name) {
       var w = (img && img.naturalWidth) || 600, h = (img && img.naturalHeight) || 400;
       var max = 640;   // 本文の幅（約170mm）に収める
       if (w > max) { h = Math.round(h * max / w); w = max; }
-      return new D.ImageRun({ data: buf, transformation: { width: w, height: h } });
+      // 元の画像 URL を代替テキストの「タイトル」に残す（Word から取り込み直すときに使う）
+      // 元の画像の場所を、代替テキスト（タイトルと説明の両方）に残す。Word から取り込み直すときに使う
+      // （Google ドキュメントを通るとタイトルは消え、説明だけが残るため、説明の末尾にも入れる）
+      var keep = String(href || '').length <= 1500 && !/^data:/i.test(href || '');
+      var mark = keep ? 'md2pdf:' + href : '';
+      return new D.ImageRun({ data: buf, transformation: { width: w, height: h }, altText: { name: alt || 'image', description: (alt || '') + (mark ? (alt ? ' ' : '') + mark : ''), title: mark } });
     }).catch(function () { return null; });
   }
   // 文中の書式（太字・斜体・取り消し線・コード・リンク・改行・画像）を Word の文字列に
@@ -6229,6 +6943,16 @@ function greet(name) {
         case 'codespan': out.push(run(dxDecode(t.text), { font: DX_MONO, shading: { type: D.ShadingType.CLEAR, fill: 'F1F3F5', color: 'auto' } })); break;
         case 'br': out.push(new D.TextRun({ text: '', break: 1 })); break;
         case 'link': {
+          var only = (t.tokens || []).filter(function (x) { return !(x.type === 'text' && !String(x.text || '').trim()); });
+          if (only.length === 1 && only[0].type === 'image' && /^https?:|^mailto:/i.test(t.href || '')) {
+            // リンク付き画像（バナー）: 画像を読み込んでから、リンクで包む
+            var lh = { run: null }, im = only[0];
+            jobs.push(dxImage(D, im.href, im.text).then(function (r) {
+              lh.run = new D.ExternalHyperlink({ link: t.href, children: [r || new D.TextRun({ text: '［画像: ' + (im.text || im.href) + '］', color: '888888' })] });
+            }));
+            out.push(lh);
+            break;
+          }
           var kids = dxInline(D, t.tokens, sub('link'), jobs);
           if (/^https?:|^mailto:/i.test(t.href || '')) out.push(new D.ExternalHyperlink({ link: t.href, children: kids }));
           else out = out.concat(kids);
@@ -6236,7 +6960,7 @@ function greet(name) {
         }
         case 'image': {
           var holder = { run: null };
-          jobs.push(dxImage(D, t.href).then(function (r) { holder.run = r || new D.TextRun({ text: '［画像: ' + (t.text || t.href) + '］', color: '888888' }); }));
+          jobs.push(dxImage(D, t.href, t.text).then(function (r) { holder.run = r || new D.TextRun({ text: '［画像: ' + (t.text || t.href) + '］', color: '888888' }); }));
           out.push(holder);
           break;
         }
@@ -6394,8 +7118,10 @@ function greet(name) {
     if (e.key === 'Escape' && closeAnyDialog()) return;
     if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
       e.preventDefault();
+      if (!svDlg.hidden || svBusy) return;   // 保存の確認中・保存中
       if (!saveDlg.hidden) doSave();
-      else if (lib.current) libUpdate();
+      else if (bound()) libUpdate();
+      else if (driveReady() && libConnectedNow() && (mdEl.value || pvPending)) openDestDlg();
       else setStatus('一覧でファイルを選ぶか、「一覧に追加（新規ファイル）」で作ってください');
       return;
     }
@@ -6408,6 +7134,7 @@ function greet(name) {
     // 用紙は A4・余白 15mm で固定（前の値は使わない）
     applyPageSettings();
     setContent(saved.md);
+    initDoc = { seq: docSeq, boundId: ('boundId' in saved) ? String(saved.boundId || '') : null };
   } else {
     applyPageSettings();
     setContent(document.getElementById('sample').textContent.replace(/^\n/, ''));

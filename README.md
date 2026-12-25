@@ -107,6 +107,8 @@ flowchart LR
 - html2pdf.js：直接ダウンロード時のみ読み込み
 - html2canvas：表のPNG保存時のみ読み込み
 - Google Identity Services／Google Picker：Google Drive に接続したときのみ読み込み
+- docx：Word（.docx）で保存するときのみ読み込み
+- mammoth／JSZip：Word（.docx）・Google ドキュメントを取り込むときのみ読み込み
 
 - 記事ごとのサブフォルダ（1階層）の .md も一覧に出します（images・99.・_ で始まるフォルダは除外）。日付は _yyyymmdd / _yyyymmddHHMMSS に対応。
 
@@ -123,6 +125,7 @@ flowchart LR
 | 第6版 v6.27（2026-12-25） | 「上書き」が終わったら「投稿済み」に戻らなかった不具合を修正（上書きの完了日時で判断） | versions/v6.27 |
 | 第6版 v6.28（2026-12-25） | 保存の PDF は Drive のみ、Word は Drive＋ローカル（Drive の記事を開いていないとき・保存できないときはローカルにダウンロード） | versions/v6.28 |
 | 第6版 v6.29（2026-12-25） | 記事のフォルダには Markdown・PDF・Word の最新版だけを置き、古いもの（同名の重複・日付付き・前の版）は各フォルダの「99.old」へ移動（名前に最終更新の日時を付ける）。一覧は更新日時が新しいファイルを表示。書き出した Word は「取り込む」に出さない。移す Markdown が持つ note の投稿情報と予約キューの参照は、残すファイルに引き継ぐ | versions/v6.29 |
+| 第6版 v6.30（2026-12-25） | 別の記事を誤って上書きしないための改修: 本文と保存先を1組で管理（取り込んだら保存先を外す）・保存前の確認画面（一致率50%未満は警告と再確認）・保存直前の検査（ゴミ箱・ほかの更新は中止して差分）・上書き前の控え（99.old。作れなければ上書きしない）・一覧に更新日時／サイズ／更新者と「同名あり」・Word 取り込みで区切り線とリンク付き画像を残し、残せない要素は件数を警告。ほかに、note の予約の付け替え、日付の置き場（◯）への対応、画面の版の表示 | versions/v6.30 |
 | 第6版 v6.20（2026-12-25） | 読み込んだ文書の取り消し線も「S」で外せるように。取り消し線は ~~…~~ で保存 | versions/v6.20 |
 | 第6版 v6.19（2026-12-25） | 取り消し線を赤字に（画面・PDF・Word とも） | versions/v6.19 |
 | 第6版 v6.18（2026-12-25） | Word（.docx）・Google ドキュメントを一覧から「取り込む」で Markdown にし、同じフォルダに .md として保存 | versions/v6.18 |
@@ -148,7 +151,7 @@ flowchart LR
 | 第4版 v4 | 画面で編集 | versions/v4 |
 | 第3版 v3 | Google Drive ポータル | versions/v3 |
 
-- 控えはサイトの中にあります（v3〜v5 も versions/ に置いています）: https://unicov-jp.github.io/md2pdf/versions/v6.29/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.28/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.27/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.26/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.25/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.24/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.23/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.22/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.21/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.20/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.19/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.18/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.17/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.16/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.15/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.14/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.13/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.12/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.11/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.10/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.9/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.8/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.7/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.6/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.5/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.4/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.3/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.2/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.1/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.0/ （そのまま開いて使えます）
+- 控えはサイトの中にあります（v3〜v5 も versions/ に置いています）: https://unicov-jp.github.io/md2pdf/versions/v6.30/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.29/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.28/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.27/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.26/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.25/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.24/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.23/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.22/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.21/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.20/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.19/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.18/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.17/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.16/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.15/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.14/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.13/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.12/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.11/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.10/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.9/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.8/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.7/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.6/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.5/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.4/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.3/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.2/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.1/ 、 https://unicov-jp.github.io/md2pdf/versions/v6.0/ （そのまま開いて使えます）
 - 公開版をある版に戻すには、その版の `index.html` と `md2pdf-config.json` を最上位に上書きして main に反映します。
   例: `cp versions/v6.13/index.html versions/v6.13/md2pdf-config.json . && git commit -am "v6.13 に戻す" && git push origin main`
 - 新しい版を出すときは、`versions/vX.Y/` に控えを作り、この表に1行足します。
@@ -185,9 +188,20 @@ flowchart LR
 - md2pdf-config.json だけは GitHub（このリポジトリ）に置く（サイトが最初に読む設定のため）。
 - note 投稿結果の一覧への反映はマスターの画面だけで行う（ほかの人は予約キューを読めないため）。
 
-## Word から取り込む（第6版 v6.18）
+## 誤った上書きを防ぐしくみ（第6版 v6.30）
 
-- 記事のフォルダに Word（.docx）か Google ドキュメントがあると、一覧の上に「Word」の印つきで出ます。「取り込む」を押すと Markdown に置き換え、同じフォルダに .md として保存して開きます（Word のファイルはそのまま）。
-- 保存する名前は、Word のファイル名から末尾の「変更」「修正版」「最終版」などを外したもの（確認の画面で変えられます）。同じ名前の .md があれば、上書きしてよいかを確かめます（前の内容は Drive の版の履歴から戻せます）。
-- 見出し・本文・太字・斜体・取り消し線・箇条書き・番号付きリスト・リンク・表を Markdown にします。表は1行目を見出し行にします。画像は取り込まず、数を知らせます。
-- 同じフォルダに、その Word より新しい同じ名前の .md があれば、一覧には出しません（取り込み済み）。
+- **本文と保存先は1組**: 画面の本文は、開いた Drive のファイル（ファイルID）とだけ結び付きます。ローカルの .md / .docx を開く・一覧の Word を取り込む・新規にする、のどれかをすると結び付きは外れ、「保存」→「Markdown」は「保存先を選ぶ」になります（新しいファイルとして保存／既存のファイルを選んで上書き／ローカルにダウンロード）。
+- **保存前の確認画面**: ファイル名・フォルダ・Drive の最終更新・保存前後の文字数・書き出し100字の新旧・変更箇所を出します。Drive の今の本文と行の一致率が50%未満のときは「別の記事を上書きする可能性があります」と警告し、チェックと再確認をしないと保存できません。同じ名前でより新しいファイルがあるときも同じ扱いです。
+- **保存直前の検査**: Drive から最新の状態を取り直します。ゴミ箱にあるファイルには保存しません。開いた後に本文が変わっていたら（ほかの人・ほかのタブ）、保存を止めて差分を出します。確認画面を開いている間に変わった場合も中止します。保存後は読み戻して、書いた本文と一致するかを確かめます。
+- **控え**: 上書きの前に、今の Drive の本文を同じフォルダの `99.old` に `タイトル_控え_日時.md` で保存し、読み戻して確かめます。控えを作れないときは上書きしません。左下の履歴の「戻す」には、この控え（「…の上書き前（控え）」）と Drive の版が並びます。戻すときも確認画面が出て、戻す前の本文は控えに残ります。
+- **一覧**: 各記事に更新日時・サイズ・更新者を出します。同じフォルダに同じ名前の .md があれば「同名あり」と出し、古い方も下の行に出します（更新日時・サイズ・更新者で見分けて開けます）。
+- 自動保存（ブラウザ内）から読み直すときは、その本文がどのファイルのものかを一緒に覚えておき、一致するときだけ結び直します（ほかのタブの本文や、同じ名前の別ファイルと取り違えません）。
+- 画面左上のタイトルの横に版（v6.30）を出します。
+
+## Word から取り込む（第6版 v6.18・v6.30 で変更）
+
+- 記事のフォルダに Word（.docx）か Google ドキュメントがあると、一覧の上に「Word」の印つきで出ます（マスター・ユーザーのみ）。「取り込む」を押すと Markdown に置き換えて画面に開きます。**この時点では保存しません。** 続けて出る「保存先を選ぶ」で、新しいファイルとして保存するか、既存のファイルを選んで上書きします（上書きは確認画面が出ます）。ローカルの .docx も「開く」やドラッグで取り込めます。
+- 見出し・本文・太字・斜体・取り消し線・箇条書き・番号付きリスト・リンク・表を Markdown にします。表は1行目を見出し行にします。
+- 区切り線（段落の罫線・水平線・`---` だけの段落）は `---` にします。画像は `![代替文字](画像の場所)`、リンク付き画像は `[![代替文字](画像の場所)](リンク先)` の形で残します。画像の場所は、md2pdf が Word に書き出すときに代替テキストへ入れておいた印（`md2pdf:場所`）から戻します。Google ドキュメントは Word に書き出してから同じ手順で取り込みます。
+- 残せない要素があれば、取り込みのときに種類と件数を知らせます（元の画像の場所が分からない画像は「［画像］」の目印とリンク先を残す・数式・コメント・変更履歴・図形など）。v6.29 以前の md2pdf が書き出した Word には画像の場所の印が無く、リンク付き画像そのものも入っていないため、目印になります。
+- 同じフォルダに、その Word より新しい同じ名前の .md があれば、一覧には出しません（取り込み済み）。md2pdf が書き出したままの Word も出しません。
