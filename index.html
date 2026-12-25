@@ -1610,7 +1610,30 @@ function greet(name) {
     var cd = e.clipboardData || window.clipboardData;
     var text = cd ? cd.getData('text/plain') : '';
     document.execCommand('insertText', false, text);
+    // 箇条書きに「※」行を貼り付けたときは、すぐに前の項目につなぎ直して描き直す
+    if (/[※＊]/.test(text)) setTimeout(function () { pasteNoteFix(text); }, 0);
   });
+  function pasteNoteFix(text) {
+    flushAll();
+    var md = mdEl.value, fixed = mergeNoteLines(md);
+    if (fixed === md) return;
+    var sc = [], el = pvEl;
+    while (el) { sc.push([el, el.scrollTop]); el = el.parentElement; }
+    mdEl.value = fixed;
+    pvPending = false;
+    renderPreview(fixed);
+    sc.forEach(function (x) { x[0].scrollTop = x[1]; });
+    // カーソルを貼り付けた最後の行の後ろへ
+    var last = String(text).split(/\r?\n/).map(function (t) { return t.replace(/^[\s\u3000]+|[\s\u3000]+$/g, ''); }).filter(Boolean).pop();
+    if (!last) return;
+    var w = document.createTreeWalker(pvEl, NodeFilter.SHOW_TEXT), n, hit = null;
+    while ((n = w.nextNode())) { var k = n.nodeValue.indexOf(last); if (k >= 0) { hit = [n, k + last.length]; } }
+    if (hit) {
+      var r = document.createRange(); r.setStart(hit[0], hit[1]); r.collapse(true);
+      var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    }
+    setStatus('「※」の行を前の項目につなぎました');
+  }
 
   // 目次のリンクはプレビュー内でスクロール
   pvEl.addEventListener('click', function (e) {
