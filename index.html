@@ -271,6 +271,7 @@
   #lib-list li .st-sel[data-st="review"] { color: #7c3aed; border-color: #a78bfa; }
   #lib-list li .st-sel[data-st="ready"] { color: #1d4ed8; border-color: #60a5fa; }
   #lib-list li .st-sel[data-st="scheduled"] { color: #0e7490; border-color: #22d3ee; background: rgba(34, 211, 238, .10); }
+  #lib-list li .st-sel[data-st="overwrite"] { color: #b45309; border-color: #f59e0b; background: rgba(245, 158, 11, .12); }
   #lib-list li .st-sel[data-st="posted"] { color: #15803d; border-color: #22c55e; background: rgba(34, 197, 94, .12); }
   #lib-list li .meta a { color: var(--accent); text-decoration: none; margin-left: 6px; }
   #lib-list li.dirty .fn::after { content: ' ●'; color: #d97706; }
@@ -2649,7 +2650,7 @@ function greet(name) {
   var libVerListEl = document.getElementById('lib-ver-list');
   var libFilterEl = document.getElementById('lib-filter');
   var libStFilterEl = document.getElementById('lib-st-filter');
-  var FILE_STATUSES = [['', '未設定'], ['draft', '執筆中'], ['review', '確認中'], ['ready', '投稿待ち'], ['scheduled', '予約済み'], ['posted', '投稿済み']];
+  var FILE_STATUSES = [['', '未設定'], ['draft', '執筆中'], ['review', '確認中'], ['ready', '投稿待ち'], ['scheduled', '予約済み'], ['overwrite', '上書き'], ['posted', '投稿済み']];
   // ステータスの絞り込み（記事の数つき。選んだものはこの端末に覚える）
   function groupStatus(g) { return g.newest.status || (g.files.filter(function (x) { return x.status; })[0] || {}).status || ''; }
   function libStMatch(st, sf) { return sf === 'none' ? !st : sf === 'notposted' ? st !== 'posted' : st === sf; }
@@ -2725,7 +2726,8 @@ function greet(name) {
       webViewLink: f.webViewLink || '', lastModifiedBy: (f.lastModifyingUser && f.lastModifyingUser.displayName) || '',
       status: (f.appProperties && f.appProperties.md2pdfStatus) || '',
       noteUrl: (f.appProperties && f.appProperties.md2pdfNoteUrl) || '',   // 投稿した note 記事の URL
-      postedAt: (f.appProperties && f.appProperties.md2pdfPostedAt) || ''   // note に投稿した日時（yyyy/mm/dd HH:MM:SS）
+      postedAt: (f.appProperties && f.appProperties.md2pdfPostedAt) || '',   // note に投稿した日時（yyyy/mm/dd HH:MM:SS）
+      overwriteAt: (f.appProperties && f.appProperties.md2pdfOverwriteAt) || ''   // 「上書き」にした日時
     };
   }
   // 記事ごとのサブフォルダ（1階層）の .md も一覧に出す。images・99.（古い版置き場）などは除く
@@ -2766,9 +2768,17 @@ function greet(name) {
   var GDOC_MIME = 'application/vnd.google-apps.document';
   function isWordFile(f) { return !!f && (/\.docx$/i.test(f.name || '') || f.mimeType === GDOC_MIME); }
   // 記事のステータス（投稿済みなど）: ファイルの appProperties に入れる（チームで共有。本文は変えない）
+  // 「上書き」（投稿済みの記事を直して、note に上書きするのを待つ）にしたときは、その日時も残す。
+  // これより後の投稿日時が予約キューに入ったら「投稿済み」に戻す
+  function nowStamp() {
+    var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
+    return d.getFullYear() + '/' + p(d.getMonth() + 1) + '/' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+  }
   function driveSetStatus(id, st) {
+    var ap = { md2pdfStatus: st || null, md2pdfOverwriteAt: st === 'overwrite' ? nowStamp() : null };
+    lib.files.forEach(function (f) { if (f.id === id) f.overwriteAt = ap.md2pdfOverwriteAt || ''; });
     return driveFetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id) + '?supportsAllDrives=true&fields=id,appProperties',
-      { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ appProperties: { md2pdfStatus: st || null } }) })
+      { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ appProperties: ap }) })
       .then(function (r) { return r.json(); });
   }
   // ステータスと note の URL をまとめて書く（チームで共有）
@@ -3000,7 +3010,7 @@ function greet(name) {
       row2.className = 'row2';
       row2.appendChild(meta);
       // 「note」ボタン: 投稿済みは note の記事へジャンプ（新しいタブ）、それ以外はグレーで押せない
-      var nf = stv === 'posted' ? g.files.filter(function (x) { return x.noteUrl; })[0] : null;
+      var nf = (stv === 'posted' || stv === 'overwrite') ? g.files.filter(function (x) { return x.noteUrl; })[0] : null;
       var go;
       if (nf) {
         go = document.createElement('a');
@@ -3010,7 +3020,7 @@ function greet(name) {
       } else {
         go = document.createElement('span');
         go.className = 'note-go off';
-        go.title = stv === 'posted' ? 'note の URL を確認中です' : 'まだ note に投稿されていません';
+        go.title = (stv === 'posted' || stv === 'overwrite') ? 'note の URL を確認中です' : 'まだ note に投稿されていません';
         go.setAttribute('aria-disabled', 'true');
       }
       go.textContent = 'note';
@@ -4797,7 +4807,7 @@ function greet(name) {
     });
     // 並び順: ステータス順（未設定→執筆中→確認中→投稿待ち→予約済み→投稿済み）、
     // 同じステータスの中は、投稿日時が無いものを上（ファイル名順）、その下に投稿日時の新しい順（古いものほど下）
-    var ST_ORDER = { '': 0, draft: 1, review: 2, ready: 3, scheduled: 4, posted: 5 };
+    var ST_ORDER = { '': 0, draft: 1, review: 2, ready: 3, scheduled: 4, overwrite: 5, posted: 6 };
     groups.forEach(function (g) { var st = groupStatus(g); g.stRank = ST_ORDER[st] !== undefined ? ST_ORDER[st] : 0; });
     groups.sort(function (a, b) {
       if (a.stRank !== b.stRank) return a.stRank - b.stRank;
@@ -5328,8 +5338,12 @@ function greet(name) {
           var urlNew = st === 'posted' && url && f.noteUrl !== url;   // 投稿済みの記事の note URL（一覧のジャンプ用）
           var at = ats[f.id] || '';
           var atNew = st === 'posted' && at && f.postedAt !== at;     // 投稿日時（一覧の並び順用）
-          if (!st || ((f.status === st || f.status === 'posted') && !urlNew && !atNew)) return;
-          var put = f.status === 'posted' ? 'posted' : st;
+          // 「上書き」の記事は、上書きにした後の投稿日時が入ったら（上書きが終わったら）「投稿済み」に戻す
+          if (f.status === 'overwrite') {
+            if (!(st === 'posted' && at && npAtKey(at) > npAtKey(f.overwriteAt || ''))) return;
+            urlNew = urlNew || false; atNew = atNew || (at && f.postedAt !== at);
+          } else if (!st || ((f.status === st || f.status === 'posted') && !urlNew && !atNew)) return;
+          var put = f.status === 'posted' || f.status === 'overwrite' ? 'posted' : st;
           jobs.push(driveSetNoteProps(f.id, put, urlNew ? url : undefined, atNew ? at : undefined).then(function () {
             if (atNew) { f.postedAt = at; if (lib.current && lib.current.id === f.id) lib.current.postedAt = at; }
             var changed = f.status !== put;
@@ -5733,9 +5747,9 @@ function greet(name) {
       });
     }).then(function () {
       try { localStorage.setItem('md2pdf-note-acct', acct); } catch (e) { /* ignore */ }
-      // 4. 記事のステータス: 予約投稿は「予約済み」、すぐに投稿は「投稿待ち」（下書き保存・投稿済みは変えない）
-      var newSt = type === '予約投稿' ? 'scheduled' : 'ready';
-      if (type !== '下書き保存' && file.status !== 'posted' && file.status !== newSt) {
+      // 4. 記事のステータス: 予約投稿は「予約済み」、すぐに投稿は「投稿待ち」、投稿済みの記事の上書きは「上書き」（下書き保存は変えない）
+      var newSt = type === '予約投稿' ? 'scheduled' : type === '上書き保存' ? 'overwrite' : 'ready';
+      if (type !== '下書き保存' && (file.status !== 'posted' || newSt === 'overwrite') && file.status !== newSt) {
         driveSetStatus(file.id, newSt).then(function () {
           lib.files.forEach(function (f) { if (f.id === file.id) f.status = newSt; });
           if (lib.current && lib.current.id === file.id) lib.current.status = newSt;
