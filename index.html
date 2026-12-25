@@ -549,7 +549,7 @@
 </head>
 <body>
 <header class="toolbar no-print">
-  <h1 title="Markdown to PDF 第6版 v6.30（保存の確認・控え・保存先の固定）">Markdown to PDF <small class="app-ver">v6.30</small></h1>
+  <h1 title="Markdown to PDF 第6版 v6.31（保存の確認・控え・保存先の固定）">Markdown to PDF <small class="app-ver">v6.31</small></h1>
   <button type="button" id="btn-lib" title="左のファイル一覧を出す／隠す">一覧</button>
   <button type="button" id="btn-new">新規</button>
   <span class="menu" id="m-open">
@@ -6391,36 +6391,50 @@ function greet(name) {
       npSt('');
     }).catch(function (e) { npSt('予約を読めませんでした: ' + ((e && e.message) || e)); });
   }
-  // この記事の行が無いとき: 同じタイトルの note 記事の行が、別のファイル（作り直す前のファイル・ゴミ箱に移したファイルなど）を
-  // 指していれば、いま開いているファイルへの付け替えを案内する（付け替えないと、その note 記事を上書きできない）
+  // この記事の行が無いとき: 同じタイトルの予約の行が、別のファイル（作り直す前のファイル・ゴミ箱に移したファイル・同じ名前の別ファイル）を
+  // 指していれば知らせ、いま開いているファイルへの付け替えを案内する
+  //   投稿済みの行: 付け替えないと、その note 記事を上書きできない
+  //   まだ投稿していない行: このまま登録すると、同じ記事が二重に投稿される
+  function npRowWhen(r) { return (r[7] || '') + (r[1] ? ' ' + r[1] + (r[2] ? ' ' + r[2] : '') : ''); }
   function npAdoptOffer(rows) {
     var myTitle = fileTitle(np.file.name), cands = [];
     rows.forEach(function (r, i) {
       var fid = npFileIdOf(r && r[4]);
       if (!fid || fid === np.file.id) return;
       if (String(r[3] || '').replace(NP_ASOF, '').trim() !== myTitle) return;
-      if (!(r[13] || r[11])) return;   // note の記事ができている行だけ
-      cands.push({ index: i + 2, row: r, fileId: fid });
+      var posted = !!(r[13] || r[11]);
+      if (!posted && (r[8] === 'Disable' || r[9] === 'Error' || r[9] === 'Missed' || r[9] === 'Deleted')) return;   // 止めてある・終わっている予約は対象外
+      cands.push({ index: i + 2, row: r, fileId: fid, posted: posted });
     });
-    if (cands.length !== 1) return;
-    var a = cands[0], box = document.getElementById('np-adopt');
-    np.adopt = a;
+    if (!cands.length) return;
+    var box = document.getElementById('np-adopt');
     var t = document.createElement('span');
-    t.textContent = 'このタイトルの note 記事（' + (a.row[11] || 'URL なし') + '）の予約は、別のファイルを指しています。このファイルの内容で上書きするには、予約を付け替えてください。';
+    box.appendChild(t);
+    box.hidden = false;
+    if (cands.length > 1) {
+      np.adopt = { many: cands.length };
+      t.textContent = 'このタイトルの予約が、別のファイルで ' + cands.length + ' 件登録されています。このまま登録すると、同じ記事が重ねて投稿されるおそれがあります。';
+      return;
+    }
+    var a = cands[0];
+    np.adopt = a;
+    t.textContent = a.posted
+      ? 'このタイトルの note 記事（' + (a.row[11] || 'URL なし') + '）の予約は、別のファイルを指しています。このファイルの内容で上書きするには、予約を付け替えてください。'
+      : 'このタイトルの予約（' + npRowWhen(a.row) + '）が、別のファイルで登録されています。このまま登録すると、同じ記事が二重に投稿されます。このファイルで投稿するなら、予約を付け替えてください。';
     var b = document.createElement('button'); b.type = 'button'; b.textContent = 'このファイルに付け替える';
     b.addEventListener('click', npAdopt);
-    box.appendChild(t); box.appendChild(b);
-    box.hidden = false;
+    box.appendChild(b);
   }
   function npAdopt() {
     var a = np.adopt, file = np.file;
-    if (!a || !file) return;
+    if (!a || !a.row || !file) return;
     npSt('元のファイルを確認中...');
     driveGetMeta(a.fileId, 'id,name,trashed').then(function (m) { return m; }, function () { return null; }).then(function (m) {
       var state = !m ? '見つかりません（削除されたか、見られません）' : m.trashed ? 'ゴミ箱にあります' : 'いまも別のファイルとして残っています';
       npSt('');
-      if (!confirm('note の記事「' + (a.row[3] || '') + '」\n' + (a.row[11] || '') + '\n\nこの記事の予約は、いま別のファイルを指しています。\n元のファイル: ' + state +
-        '\n\n予約を、いま開いている「' + file.name + '」に付け替えますか？\n（付け替えると、このファイルの内容でこの note 記事を上書きできます。本文がこの記事のものであることを確かめてから進めてください）')) return;
+      var what = a.posted ? 'note の記事「' + (a.row[3] || '') + '」\n' + (a.row[11] || '') : '予約「' + (a.row[3] || '') + '」（' + npRowWhen(a.row) + '）';
+      if (!confirm(what + '\n\nこの予約は、いま別のファイルを指しています。\n元のファイル: ' + state +
+        '\n\n予約を、いま開いている「' + file.name + '」に付け替えますか？\n（付け替えると、このファイルの内容で' + (a.posted ? 'この note 記事を上書きできます' : '投稿されます') + '。本文がこの記事のものであることを確かめてから進めてください）')) return;
       npSt('予約を付け替え中...');
       return npQueueSave(function (data) {
         var r = data.sheets['予約表'][a.index - 1];
@@ -6428,10 +6442,13 @@ function greet(name) {
         r[4] = npFileUrl(file.id);
         if (data.md2pdfChanges && data.md2pdfChanges[a.fileId]) delete data.md2pdfChanges[a.fileId];
       }).then(function () {
-        return driveSetNoteProps(file.id, 'posted', a.row[11] || undefined, a.row[10] ? String(a.row[10]) : undefined).catch(function () { /* ステータスは次の確認で付く */ });
+        var st = a.posted ? 'posted' : (a.row[7] === '予約投稿' ? 'scheduled' : '');
+        if (!st) return;
+        return driveSetNoteProps(file.id, st, a.posted && a.row[11] ? a.row[11] : undefined, a.posted && a.row[10] ? String(a.row[10]) : undefined).then(function () {
+          lib.files.forEach(function (f) { if (f.id === file.id) { f.status = st; if (a.posted && a.row[11]) f.noteUrl = a.row[11]; if (a.posted && a.row[10]) f.postedAt = String(a.row[10]); } });
+          if (lib.current && lib.current.id === file.id) { lib.current.status = st; if (a.posted && a.row[11]) lib.current.noteUrl = a.row[11]; }
+        }).catch(function () { /* ステータスは次の確認で付く */ });
       }).then(function () {
-        lib.files.forEach(function (f) { if (f.id === file.id) { f.status = 'posted'; if (a.row[11]) f.noteUrl = a.row[11]; if (a.row[10]) f.postedAt = String(a.row[10]); } });
-        if (lib.current && lib.current.id === file.id) { lib.current.status = 'posted'; if (a.row[11]) lib.current.noteUrl = a.row[11]; }
         libRenderList();
         setStatus('note の予約を「' + file.name + '」に付け替えました');
         openNotePost();
@@ -6448,6 +6465,9 @@ function greet(name) {
     if (!title) { npSt('タイトルを入れてください'); return; }
     if (type === '予約投稿' && (!date || !time)) { npSt('投稿日時を入れてください'); return; }
     if (type === '予約投稿' && new Date(date + 'T' + time + ':00') < new Date()) { npSt('投稿日時が過ぎています'); return; }
+    // 同じタイトルの予約が別のファイルに残っているまま、新しく登録しようとしている
+    if (!np.row && np.adopt && type !== '下書き保存' &&
+      !confirm('同じタイトルの予約が、別のファイルで登録されています。\nこのまま登録すると、同じ記事が二重に投稿されるおそれがあります。\n\nそれでも、このファイルを新しい予約として登録しますか？\n（付け替えるときは「キャンセル」を押し、上の「このファイルに付け替える」を使ってください）')) return;
     var go = document.getElementById('np-go');
     go.disabled = true;
     var file = np.file;
