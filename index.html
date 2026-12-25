@@ -549,7 +549,7 @@
 </head>
 <body>
 <header class="toolbar no-print">
-  <h1 title="Markdown to PDF 第6版 v6.32（保存の確認・旧ファイルは各フォルダの 99.old へ・保存先の固定）">Markdown to PDF <small class="app-ver">v6.32</small></h1>
+  <h1 title="Markdown to PDF 第6版 v6.33（記事の状況を md2pdf-status.json に書き出す・旧ファイルは各フォルダの 99.old へ）">Markdown to PDF <small class="app-ver">v6.33</small></h1>
   <button type="button" id="btn-lib" title="左のファイル一覧を出す／隠す">一覧</button>
   <button type="button" id="btn-new">新規</button>
   <span class="menu" id="m-open">
@@ -3174,7 +3174,7 @@ function greet(name) {
     lib.files.forEach(function (f) { if (f.id === id) f.overwriteAt = ap.md2pdfOverwriteAt || ''; });
     return driveFetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id) + '?supportsAllDrives=true&fields=id,appProperties',
       { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ appProperties: ap }) })
-      .then(function (r) { return r.json(); });
+      .then(function (r) { statusExportSoon(); return r.json(); });
   }
   // ステータスと note の URL をまとめて書く（チームで共有）
   function driveSetNoteProps(id, st, url, postedAt) {
@@ -3183,7 +3183,7 @@ function greet(name) {
     if (postedAt !== undefined) ap.md2pdfPostedAt = postedAt || null;
     return driveFetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id) + '?supportsAllDrives=true&fields=id,appProperties',
       { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ appProperties: ap }) })
-      .then(function (r) { return r.json(); });
+      .then(function (r) { statusExportSoon(); return r.json(); });
   }
   function driveFileMeta(id) {
     return driveGetMeta(id, FILE_FIELDS).then(fileFromMeta);
@@ -3604,7 +3604,7 @@ function greet(name) {
       libRefreshButtons();
       if (!quiet) setStatus('一覧: ' + files.length + ' ファイル');
       ensureOldDirs();   // 記事のあるフォルダごとに 99.old を用意する（裏で。無いフォルダにだけ作る）
-      npSyncStatuses();
+      Promise.resolve(npSyncStatuses()).then(statusExportSoon, statusExportSoon);   // 記事の状況を md2pdf-status.json に（マスターのみ）
       flushAll();
       if (mdEl.value) renderPreview(mdEl.value);
     }).catch(function (e) {
@@ -6117,6 +6117,52 @@ function greet(name) {
     return names.reduce(function (p, nm) {
       return p.then(function (found) { return found || driveFindInFolder(nm, folderId).catch(function () { return ''; }); });
     }, Promise.resolve('')).then(function (id) { return id ? npFileUrl(id) : ''; });
+  }
+  /* ---------- 記事の状況を、データフォルダの md2pdf-status.json に書き出す（v6.33） ----------
+     Skill など md2pdf の外から、一覧のステータス（執筆中・確認中・投稿待ち・予約済み・上書き・投稿済み）・note URL・投稿日時を読めるようにする。
+     マスターの画面だけが書く（データフォルダはマスター用）。中身が変わったときだけ書く。フォルダ（ドライブ）ごとに分けて持ち、他のフォルダの分は消さない */
+  var STATUS_FILE = 'md2pdf-status.json', stExpTimer = null, stExpBusy = false, stExpLast = '';
+  function statusExportSoon() {
+    if (role !== 'master' || !driveCfg.folderId) return;
+    clearTimeout(stExpTimer);
+    stExpTimer = setTimeout(statusExport, 4000);
+  }
+  function statusRows() {
+    var lbl = {};
+    FILE_STATUSES.forEach(function (x) { lbl[x[0]] = x[1]; });
+    var cnt = {};
+    (lib.files || []).forEach(function (f) { var k = (f.folder || f.parent || '') + '\n' + f.name; cnt[k] = (cnt[k] || 0) + 1; });
+    return (lib.files || []).map(function (f) {
+      return {
+        title: fileTitle(f.name), file: f.name, fileId: f.id, fileUrl: npFileUrl(f.id),
+        folder: f.folderName || driveCfg.folderName || '', folderId: f.folder || f.parent || '',
+        status: f.status || '', statusLabel: lbl[f.status || ''] || '未設定',
+        noteUrl: f.noteUrl || '', postedAt: f.postedAt || '', overwriteAt: f.overwriteAt || '',
+        modifiedTime: f.modifiedTime || '', sameName: cnt[(f.folder || f.parent || '') + '\n' + f.name] > 1
+      };
+    }).sort(function (a, b) { return (a.folder + a.file).localeCompare(b.folder + b.file, 'ja') || (a.fileId < b.fileId ? -1 : 1); });
+  }
+  function statusExport() {
+    if (stExpBusy || role !== 'master' || !driveCfg.folderId || !lib.loaded || !driveReady()) return Promise.resolve(false);
+    var root = libFolderId(); if (!root) return Promise.resolve(false);
+    var rows = statusRows(), key = root + '\n' + JSON.stringify(rows);
+    if (key === stExpLast) return Promise.resolve(false);
+    stExpBusy = true;
+    return driveFindInFolder(STATUS_FILE, driveCfg.folderId).then(function (id) {
+      return id ? driveDownload(id).then(function (b) { return b.text(); }).then(function (t) { try { return JSON.parse(String(t).replace(/^\ufeff/, '')); } catch (e) { return null; } }) : null;
+    }).then(function (old) {
+      var data = old && old.folders && typeof old.folders === 'object' ? old : { version: 1, folders: {} };
+      var prev = data.folders[root];
+      if (prev && JSON.stringify(prev.articles) === JSON.stringify(rows)) { stExpLast = key; return false; }
+      data.version = 1;
+      data.note = 'md2pdf が書き出す記事の状況（一覧のステータス・note URL・投稿日時）。手で書き換えない。正は md2pdf の一覧';
+      data.statusOrder = FILE_STATUSES.map(function (x) { return { status: x[0], label: x[1] }; });
+      data.folders[root] = { name: (teamDriveSel() && root !== driveCfg.folderId ? (libDriveEl && libDriveEl.selectedOptions && libDriveEl.selectedOptions[0] ? libDriveEl.selectedOptions[0].textContent : '') : '') || driveCfg.folderName || root,
+        updatedAt: new Date().toISOString(), updatedBy: myName(), articles: rows };
+      data.updatedAt = data.folders[root].updatedAt;
+      return driveUpload(STATUS_FILE, new Blob([JSON.stringify(data, null, 2) + '\n'], { type: 'application/json' }), 'application/json', driveCfg.folderId)
+        .then(function () { stExpLast = key; return true; });
+    }).then(function (r) { stExpBusy = false; return r; }, function () { stExpBusy = false; return false; });
   }
   // note の投稿結果（予約キューの Result）を一覧のステータスに反映する
   //   Posted（投稿済み）→「投稿済み」、Scheduled（note で予約済み）→「予約済み」（投稿済みは戻さない）
