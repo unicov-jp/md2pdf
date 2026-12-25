@@ -549,7 +549,7 @@
 </head>
 <body>
 <header class="toolbar no-print">
-  <h1 title="Markdown to PDF 第6版 v6.31（保存の確認・控え・保存先の固定）">Markdown to PDF <small class="app-ver">v6.31</small></h1>
+  <h1 title="Markdown to PDF 第6版 v6.32（保存の確認・旧ファイルは各フォルダの 99.old へ・保存先の固定）">Markdown to PDF <small class="app-ver">v6.32</small></h1>
   <button type="button" id="btn-lib" title="左のファイル一覧を出す／隠す">一覧</button>
   <button type="button" id="btn-new">新規</button>
   <span class="menu" id="m-open">
@@ -2220,46 +2220,139 @@ function greet(name) {
       { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + boundary }, body: new Blob([head, blob, tail]) })
       .then(function (r) { return r.json(); });
   }
-  /* ---------- 最新版だけを記事のフォルダに置き、古いものは同じフォルダの「99.old」へ ---------- */
-  var OLD_DIR = '99.old', oldDirCache = {};
+  /* ---------- 最新版だけを記事のフォルダに置き、古いもの（旧ファイル）は同じフォルダの「99.old」へ ---------- */
+  // 旧ファイルの名前は「タイトル_yyyymmddhhmmss.拡張子」。日時は、その旧ファイルが Drive で最後に更新された日時（＝その版の日時）
+  var OLD_DIR = '99.old', oldDirCache = {}, oldDirPending = {}, oldDirChecked = {}, oldLastNames = [], oldDirMade = 0;
   function driveQ(q, fields, orderBy) {
     return driveFetch('https://www.googleapis.com/drive/v3/files?q=' + encodeURIComponent(q) + '&fields=files(' + fields + ')&pageSize=1000' +
       (orderBy ? '&orderBy=' + encodeURIComponent(orderBy) : '') + '&supportsAllDrives=true&includeItemsFromAllDrives=true')
       .then(function (r) { return r.json(); }).then(function (j) { return j.files || []; });
   }
   function qStr(v) { return "'" + String(v).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'"; }
+  // 先にできた方が前（同じ日時なら ID の小さい方）。99.old が2つあっても、どの画面でも同じ1つを使うため
+  function oldDirOrder(a, b) {
+    var x = String(a.createdTime || ''), y = String(b.createdTime || '');
+    return x < y ? -1 : x > y ? 1 : (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+  }
+  function driveOldDirList(folderId) {
+    return driveQ('name = ' + qStr(OLD_DIR) + " and mimeType = 'application/vnd.google-apps.folder' and trashed = false and " + qStr(folderId) + ' in parents', 'id,name,createdTime')
+      .then(function (fs) { return fs.sort(oldDirOrder); });
+  }
   // 99.old フォルダを探す（無ければ ''。作らない）
   function driveOldDirFind(folderId) {
     if (oldDirCache[folderId]) return Promise.resolve(oldDirCache[folderId]);
-    return driveQ('name = ' + qStr(OLD_DIR) + " and mimeType = 'application/vnd.google-apps.folder' and trashed = false and " + qStr(folderId) + ' in parents', 'id,name')
-      .then(function (fs) { if (fs[0]) oldDirCache[folderId] = fs[0].id; return fs[0] ? fs[0].id : ''; });
+    return driveOldDirList(folderId).then(function (fs) { if (fs[0]) oldDirCache[folderId] = fs[0].id; return fs[0] ? fs[0].id : ''; });
   }
-  function driveOldDir(folderId) {
-    return driveOldDirFind(folderId)
-      .then(function (found) {
-        if (found) return found;
-        return driveFetch('https://www.googleapis.com/drive/v3/files?supportsAllDrives=true&fields=id',
-          { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: OLD_DIR, mimeType: 'application/vnd.google-apps.folder', parents: [folderId] }) })
-          .then(function (r) { return r.json(); }).then(function (j) { return j.id; });
-      })
-      .then(function (id) { if (id) oldDirCache[folderId] = id; return id; });
+  // 99.old フォルダを返す（無ければ作る）。knownMissing: 無いことを確かめた直後（探し直さない）
+  function driveOldDir(folderId, knownMissing) {
+    if (oldDirCache[folderId]) return Promise.resolve(oldDirCache[folderId]);
+    if (oldDirPending[folderId]) return oldDirPending[folderId];   // 同じ画面の中では、同じフォルダに2回作らない
+    var p = (knownMissing ? Promise.resolve('') : driveOldDirFind(folderId)).then(function (found) {
+      if (found) return found;
+      return driveFetch('https://www.googleapis.com/drive/v3/files?supportsAllDrives=true&fields=id,createdTime',
+        { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: OLD_DIR, mimeType: 'application/vnd.google-apps.folder', parents: [folderId] }) })
+        .then(function (r) { return r.json(); }).then(function (j) {
+          if (!j || !j.id) throw new Error('99.old フォルダを作れません');
+          // ほかの画面・ほかの人が同時に作っていないか確かめる。2つできていたら、先にできた方を使い、いま作った方（空）は片付ける
+          return driveOldDirList(folderId).then(function (all) {
+            if (!all.some(function (x) { return x.id === j.id; })) { all.push({ id: j.id, createdTime: j.createdTime || new Date().toISOString() }); all.sort(oldDirOrder); }
+            if (all.length < 2 || all[0].id === j.id) { oldDirMade++; return j.id; }
+            var keep = all[0].id;
+            return driveFetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(j.id) + '?supportsAllDrives=true&fields=id',
+              { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) })
+              .then(function () { return keep; }, function () { return keep; });
+          }, function () { oldDirMade++; return j.id; });
+        });
+    }).then(function (id) { delete oldDirPending[folderId]; if (id) oldDirCache[folderId] = id; return id; },
+      function (e) { delete oldDirPending[folderId]; throw e; });
+    oldDirPending[folderId] = p;
+    return p;
   }
-  function oldStamp(iso) {
-    var d = iso ? new Date(iso) : new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
-    return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes());
+  // 記事のあるフォルダごとに 99.old を用意する（一覧を読み込んだとき。クライアントは作らない）
+  var oldEnsureBusy = false, oldEnsureFail = 0;
+  function ensureOldDirs() {
+    if (oldEnsureBusy || !driveReady() || (role !== 'master' && role !== 'user') || oldEnsureFail >= 3) return Promise.resolve(0);
+    var seen = {}, ids = [];
+    (lib.files || []).concat(lib.words || []).forEach(function (f) {
+      var id = f.parent || f.folder || libFolderId();
+      if (!id || seen[id]) return;
+      seen[id] = 1;
+      if (!oldDirCache[id] && !oldDirChecked[id]) ids.push(id);
+    });
+    if (!ids.length) return Promise.resolve(0);
+    oldEnsureBusy = true;
+    var chunks = [], made0 = oldDirMade, i;
+    for (i = 0; i < ids.length; i += 20) chunks.push(ids.slice(i, i + 20));
+    return chunks.reduce(function (pr, ch) {
+      return pr.then(function () {
+        // まず、20 フォルダずつまとめて「99.old があるか」を調べる
+        var q = 'name = ' + qStr(OLD_DIR) + " and mimeType = 'application/vnd.google-apps.folder' and trashed = false and (" +
+          ch.map(function (id) { return qStr(id) + ' in parents'; }).join(' or ') + ')';
+        return driveQ(q, 'id,name,parents,createdTime').then(function (fs) {
+          fs.sort(oldDirOrder).forEach(function (f) {
+            (f.parents || []).forEach(function (pid) { if (ch.indexOf(pid) >= 0 && !oldDirCache[pid]) oldDirCache[pid] = f.id; });
+          });
+          // 無いフォルダに、1つずつ作る
+          return ch.reduce(function (pp, id) {
+            return pp.then(function () {
+              oldDirChecked[id] = 1;
+              if (oldDirCache[id] || oldEnsureFail >= 3) return;
+              return driveOldDir(id, true).then(function () { oldEnsureFail = 0; }, function () { oldEnsureFail++; });
+            });
+          }, Promise.resolve());
+        });
+      });
+    }, Promise.resolve()).then(function () {
+      oldEnsureBusy = false;
+      var made = oldDirMade - made0;
+      if (made) setStatus('各フォルダに 99.old を用意しました（新しく ' + made + ' 件作成）');
+      return made;
+    }, function () { oldEnsureBusy = false; return oldDirMade - made0; });
   }
-  // files を 99.old に移す（名前の後ろに最終更新の日時を付ける）。移せた件数を返す
+  // yyyymmddhhmmss（この画面の時刻。日本なら日本時間）
+  function stamp14(t) {
+    var d = new Date(t);
+    if (!t || isNaN(d.getTime())) d = new Date();
+    return d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + p2(d.getHours()) + p2(d.getMinutes()) + p2(d.getSeconds());
+  }
+  function oldTimeMs(when) { var t = new Date(when || Date.now()).getTime(); return isNaN(t) ? Date.now() : t; }
+  // 元の名前を「タイトル」と「拡張子」に分ける（後ろに付いている日付 _yyyymmdd / _yyyymmddhhmmss / _yyyymmdd-hhmm は外す）
+  function oldBase(name) {
+    var m = /^(.*?)(\.[^.]+)?$/.exec(String(name || ''));
+    return { base: m[1].replace(/_\d{8}(?:\d{6}|-\d{4}(?:\d{2})?)?$/, '') || m[1], ext: m[2] || '' };
+  }
+  function oldNameAt(base, ext, ms, k) { return base + '_' + stamp14(ms + (k || 0) * 1000) + ext; }
+  function oldFindByName(oldId, name) {
+    return driveQ(qStr(oldId) + ' in parents and trashed = false and name = ' + qStr(name), 'id,name,appProperties');
+  }
+  // 99.old の中でまだ使われていない名前（同じ名前があれば、秒を1つずつ進める）
+  function oldFreeName(oldId, base, ext, ms, taken, k) {
+    k = k || 0;
+    if (k > 300) return Promise.reject(new Error('99.old に同じ名前のファイルが多すぎます'));
+    var name = oldNameAt(base, ext, ms, k);
+    if (taken && taken[name]) return oldFreeName(oldId, base, ext, ms, taken, k + 1);
+    return oldFindByName(oldId, name).then(function (fs) {
+      if (fs.length) return oldFreeName(oldId, base, ext, ms, taken, k + 1);
+      if (taken) taken[name] = 1;
+      return name;
+    });
+  }
+  // files を 99.old に移す。名前は「タイトル_yyyymmddhhmmss.拡張子」（日時は、そのファイルの最終更新）。移せた件数を返す（付けた名前は oldLastNames）
   function driveMoveToOld(files, folderId) {
+    oldLastNames = [];
     if (!files.length) return Promise.resolve(0);
     return driveOldDir(folderId).then(function (oldId) {
+      if (!oldId) throw new Error('99.old フォルダを作れません');
+      var taken = {};
       return files.reduce(function (pr, f) {
         return pr.then(function (n) {
-          var m = /^(.*?)(\.[^.]+)?$/.exec(f.name);
-          var nm = m[1].replace(/_\d{8}(-\d{4})?$/, '') + '_' + oldStamp(f.modifiedTime) + (m[2] || '');
-          return driveFetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(f.id) + '?addParents=' + encodeURIComponent(oldId) +
-            '&removeParents=' + encodeURIComponent(folderId) + '&supportsAllDrives=true&fields=id',
-            { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: nm }) })
-            .then(function () { return n + 1; });
+          var b = oldBase(f.name);
+          return oldFreeName(oldId, b.base, b.ext, oldTimeMs(f.modifiedTime), taken, 0).then(function (nm) {
+            return driveFetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(f.id) + '?addParents=' + encodeURIComponent(oldId) +
+              '&removeParents=' + encodeURIComponent(folderId) + '&supportsAllDrives=true&fields=id',
+              { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: nm }) })
+              .then(function () { oldLastNames.push(nm); return n + 1; });
+          });
         });
       }, Promise.resolve(0));
     });
@@ -3470,8 +3563,8 @@ function greet(name) {
     return Promise.all([driveRevisions(cur).catch(function () { return []; }), driveBackups(cur).catch(function () { return []; })]).then(function (r) {
       var revs = r[0];
       if (!lib.current || lib.current.id !== cur.id) return;
-      // 先頭は今の内容なので、戻せる「前の版」はそれ以降。99.old の控え（保存の前に作ったもの）も並べる
-      // 控えと同じ中身の Drive の版は、重ねて出さない
+      // 先頭は今の内容なので、戻せる「前の版」はそれ以降。99.old の旧ファイル（上書きの前に保存したもの）も並べる
+      // 旧ファイルと同じ中身の Drive の版は、重ねて出さない
       var covered = {};
       r[1].forEach(function (b) { if (b.rev) covered[b.rev] = 1; });
       lib.versions = libMergeVersions(cur, revs.slice(1).filter(function (v) { return !covered[v.id]; })).concat(r[1]).sort(function (a, b) { return b.time - a.time; });
@@ -3510,6 +3603,7 @@ function greet(name) {
       libRenderList();
       libRefreshButtons();
       if (!quiet) setStatus('一覧: ' + files.length + ' ファイル');
+      ensureOldDirs();   // 記事のあるフォルダごとに 99.old を用意する（裏で。無いフォルダにだけ作る）
       npSyncStatuses();
       flushAll();
       if (mdEl.value) renderPreview(mdEl.value);
@@ -3639,7 +3733,9 @@ function greet(name) {
       (needAck ? '<div class="sv-warn">' + warn + '<label class="sv-ok"><input type="checkbox" id="sv-ack"> 内容を確かめ、このファイルに上書きしてよいことを確認しました</label></div>' : '') +
       sibNote +
       '<details class="sv-diff"><summary>変更箇所を見る</summary><div class="df">' + svDiffHtml(oldText, newText) + '</div></details>' +
-      (hasOld ? '<p class="muted sv-note">上書きの前に、今の Drive の本文を同じフォルダの「99.old」に控えとして保存します（履歴の「戻す」から戻せます）。控えを作れないときは上書きしません。</p>' : '') +
+      (hasOld ? '<p class="muted sv-note" id="sv-old">上書きの前に、今の Drive の本文（旧ファイル）を、同じフォルダの「99.old」に「' +
+        escapeHtml(oldNameAt(fileTitle(m.name), (/\.(md|markdown|txt)$/i.exec(m.name || '') || ['.md'])[0], oldTimeMs(m.modifiedTime), 0)) +
+        '」の名前で保存します（日時は旧ファイルの最終更新。履歴の「戻す」から戻せます）。保存できないときは上書きしません。</p>' : '') +
       '<div class="st-foot"><span class="spacer"></span><button type="button" id="sv-cancel">やめる</button><button type="button" id="sv-go" class="primary"' + (needAck ? ' disabled' : '') + '>' + (opts.goLabel || '上書き保存する') + '</button></div>';
     return new Promise(function (resolve) {
       svDone = resolve;
@@ -3672,21 +3768,35 @@ function greet(name) {
       });
     });
   }
-  function svStamp() { var d = new Date(); return d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + '-' + p2(d.getHours()) + p2(d.getMinutes()) + p2(d.getSeconds()); }
-  // 控え: 今の Drive の本文を、同じフォルダの 99.old に「タイトル_控え_日時.md」で残す。作れなければエラー（呼び出し側は上書きしない）
-  function makeBackup(target, folderId, text, revId) {
-    var name = fileTitle(target.name) + '_控え_' + svStamp() + '.md';
+  // 旧ファイル: 今の Drive の本文を、同じフォルダの 99.old に「タイトル_yyyymmddhhmmss.md」で残す（日時は、その本文の最終更新）。
+  // 作れなければエラー（呼び出し側は上書きしない）
+  function makeBackup(target, folderId, text, revId, when) {
+    var title = fileTitle(target.name), ext = (/\.(md|markdown|txt)$/i.exec(target.name || '') || ['.md'])[0];
+    var ms = oldTimeMs(when);
     return driveOldDir(folderId).then(function (oldId) {
       if (!oldId) throw new Error('99.old フォルダを作れません');
-      return driveCreateBlob(name, new Blob([text], { type: 'text/markdown;charset=utf-8' }), 'text/markdown', oldId, { md2pdfBackupOf: target.id, md2pdfBackupRev: revId || '' })
-        .then(function (j) {
-          if (!j || !j.id) throw new Error('控えファイルを作れません');
-          // 控えの中身を読み戻して確かめる
-          return svVerify(j.id, text, 1).then(function (ok) {
-            if (!ok) throw new Error('控えファイルの中身を確かめられません');
-            return { id: j.id, name: name };
-          });
+      // 同じ版の旧ファイルがすでにある（前回の保存が途中で止まった、など）→ 中身を確かめて、そのまま使う（二重に作らない）
+      var reuse = !revId ? Promise.resolve(null)
+        : driveQ(qStr(oldId) + " in parents and trashed = false and appProperties has { key='md2pdfBackupOf' and value=" + qStr(target.id) + ' }', 'id,name,appProperties')
+          .then(function (fs) {
+            var c = fs.filter(function (f) { return (f.appProperties || {}).md2pdfBackupRev === revId && /_\d{14}\.[^.]+$/.test(f.name) && f.name.indexOf('_控え_') < 0; })[0];
+            return c ? svVerify(c.id, text, 0).then(function (ok) { return ok ? c : null; }) : null;
+          }).catch(function () { return null; });
+      return reuse.then(function (hit) {
+        if (hit) return { id: hit.id, name: hit.name, reused: true };
+        return oldFreeName(oldId, title, ext, ms, null, 0).then(function (name) {
+          return driveCreateBlob(name, new Blob([text], { type: 'text/markdown;charset=utf-8' }), 'text/markdown', oldId,
+            { md2pdfBackupOf: target.id, md2pdfBackupRev: revId || '', md2pdfBackupAt: new Date(ms).toISOString() })
+            .then(function (j) {
+              if (!j || !j.id) throw new Error('99.old に旧ファイルを作れません');
+              // 中身を読み戻して確かめる
+              return svVerify(j.id, text, 1).then(function (ok) {
+                if (!ok) throw new Error('99.old に保存した旧ファイルの中身を確かめられません');
+                return { id: j.id, name: name };
+              });
+            });
         });
+      });
     });
   }
   function svVerify(id, text, tries) {
@@ -3733,9 +3843,9 @@ function greet(name) {
         return confirmSave(target, m, folderName, cur, text, opts, sibs).then(function (ok) {
           if (!ok) { setStatus('保存をやめました'); return null; }
           var hasOld = svNorm(cur).trim() !== '';
-          setStatus(hasOld ? '控えを作成中: ' + m.name : '保存中: ' + m.name);
-          var backup = hasOld ? makeBackup(target, parentId, cur, m.headRevisionId).catch(function (e) {
-            throw new Error('控えを作れなかったため、上書きしませんでした（' + ((e && e.message) || e) + '）');
+          setStatus(hasOld ? '旧ファイルを 99.old に保存中: ' + m.name : '保存中: ' + m.name);
+          var backup = hasOld ? makeBackup(target, parentId, cur, m.headRevisionId, m.modifiedTime).catch(function (e) {
+            throw new Error('旧ファイルを 99.old に保存できなかったため、上書きしませんでした（' + ((e && e.message) || e) + '）');
           }) : Promise.resolve(null);
           return backup.then(function (bk) {
             // 書く直前に、もう一度確かめる（確認画面を開いている間のゴミ箱・更新）
@@ -3757,7 +3867,7 @@ function greet(name) {
                 setStatus('保存中: ' + m.name);
                 return driveWriteText(target, text).then(function (meta) {
                   return svVerify(target.id, text, 2).then(function (okv) {
-                    if (!okv) throw new Error('保存後の確認で、Drive の内容が保存した本文と一致しませんでした' + (bk ? '（前の本文の控え: 99.old/' + bk.name + '）' : ''));
+                    if (!okv) throw new Error('保存後の確認で、Drive の内容が保存した本文と一致しませんでした' + (bk ? '（旧ファイル: 99.old/' + bk.name + '）' : ''));
                     return { meta: meta, backup: bk, siblings: sibs };
                   });
                 });
@@ -3768,7 +3878,7 @@ function greet(name) {
       });
     });
   }
-  function svBackupNote(res) { return res && res.backup ? '前の本文は 99.old/' + res.backup.name + ' に控えました' : ''; }
+  function svBackupNote(res) { return res && res.backup ? '旧ファイルは 99.old/' + res.backup.name + ' に保存しました' : ''; }
   // 保存先を選ぶ（取り込んだ本文・ローカルから開いた本文など、どのファイルにも結び付いていないとき）
   function destFolders() {
     var seen = {}, out = [];
@@ -3853,7 +3963,7 @@ function greet(name) {
       libSelect(meta, text);
       return (res.same ? Promise.resolve(0) : archiveOld(f.parent || f.folder || libFolderId(), meta.name || f.name, meta.id).catch(function () { return -1; })).then(function (moved) {
         return libReload(true).then(libLoadVersions).then(function () {
-          setStatus(res.same ? 'Drive の内容と同じでした。保存先を「' + meta.name + '」にしました' : '上書き保存しました: ' + meta.name + '（' + [svBackupNote(res), moved > 0 ? '古いファイル ' + moved + ' 件を 99.old に移動' : moved < 0 ? '古いファイルを 99.old に移せませんでした' : ''].filter(Boolean).join('。') + '）');
+          setStatus(res.same ? 'Drive の内容と同じでした。保存先を「' + meta.name + '」にしました' : '上書き保存しました: ' + meta.name + '（' + [svBackupNote(res), moved > 0 ? '同じタイトルの古いファイル ' + moved + ' 件も 99.old に移動' : moved < 0 ? '同じタイトルの古いファイルを 99.old に移せませんでした' : ''].filter(Boolean).join('。') + '）');
         });
       });
     }).catch(function (e) {
@@ -3881,7 +3991,7 @@ function greet(name) {
       // 同じフォルダの同じタイトルの古い Markdown（同じ名前の重複・日付付き）は 99.old へ
       return archiveOld(cur.parent || cur.folder || libFolderId(), newMeta.name || cur.name, newMeta.id || cur.id).catch(function () { return -1; }).then(function (moved) {
         return libReload(true).then(libLoadVersions).then(function () {
-          setStatus('保存しました: ' + newMeta.name + '（' + [svBackupNote(res), moved > 0 ? '古いファイル ' + moved + ' 件を 99.old に移動' : moved < 0 ? '古いファイルを 99.old に移せませんでした' : ''].filter(Boolean).join('。') + '）');
+          setStatus('保存しました: ' + newMeta.name + '（' + [svBackupNote(res), moved > 0 ? '同じタイトルの古いファイル ' + moved + ' 件も 99.old に移動' : moved < 0 ? '同じタイトルの古いファイルを 99.old に移せませんでした' : ''].filter(Boolean).join('。') + '）');
           return true;
         });
       });
@@ -3910,7 +4020,7 @@ function greet(name) {
         openText(text, newMeta.name);
         libAdopt(newMeta, text);
         return libReload(true).then(libLoadVersions).then(function () {
-          setStatus('Rollback しました: ' + newMeta.name + ' を ' + label + ' の本文に戻しました' + (res.backup ? '（戻す前の本文は 99.old/' + res.backup.name + '）' : ''));
+          setStatus('Rollback しました: ' + newMeta.name + ' を ' + label + ' の本文に戻しました' + (res.backup ? '（戻す前の旧ファイルは 99.old/' + res.backup.name + '）' : ''));
         });
       });
     }).catch(function (e) {
@@ -5520,24 +5630,36 @@ function greet(name) {
     var p = function (x) { return ('0' + (x || '0')).slice(-2); };
     return m[1] + p(m[2]) + p(m[3]) + p(m[4]) + p(m[5]) + p(m[6]);
   }
-  // 99.old の控え（md2pdf が保存の前に作ったもの）。appProperties の md2pdfBackupOf で、このファイルの控えだけを探す
+  // 99.old に入れた名前（タイトル_yyyymmddhhmmss.拡張子）から、その版の日時を読む（読めなければ 0）
+  function oldNameTime(name) {
+    var m = /_(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})\.[^.]+$/.exec(String(name || ''));
+    return m ? new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]).getTime() : 0;
+  }
+  // 99.old の旧ファイル（md2pdf が上書きの前に保存したもの）。appProperties の md2pdfBackupOf で、このファイルの旧ファイルだけを探す
   function driveBackups(cur) {
     var folderId = cur.parent || cur.folder || libFolderId();
     if (!folderId) return Promise.resolve([]);
     var fields = 'id,name,modifiedTime,createdTime,size,appProperties,lastModifyingUser(displayName)';
-    return driveOldDirFind(folderId).then(function (oldId) {
-      if (!oldId) return [];
-      var base = qStr(oldId) + ' in parents and trashed = false';
+    // 99.old が2つ以上あるフォルダ（同時に作られた、手で作った、など）でも、どれに入っている旧ファイルも拾う
+    return driveOldDirList(folderId).then(function (dirs) {
+      if (!dirs.length) return [];
+      if (!oldDirCache[folderId]) oldDirCache[folderId] = dirs[0].id;
+      var base = '(' + dirs.slice(0, 10).map(function (d) { return qStr(d.id) + ' in parents'; }).join(' or ') + ') and trashed = false';
       return driveQ(base + " and appProperties has { key='md2pdfBackupOf' and value=" + qStr(cur.id) + ' }', fields, 'createdTime desc').catch(function () {
-        // 印で探せないときは、名前（タイトル_控え_日時.md）で探す
-        var head = fileTitle(cur.name) + '_控え_';
-        return driveQ(base, fields, 'createdTime desc').then(function (fs) { return fs.filter(function (f) { return f.name.indexOf(head) === 0; }); });
+        // 印で探せないときは、名前（タイトル_yyyymmddhhmmss.md。v6.31 までは タイトル_控え_日時.md）で探す
+        var title = fileTitle(cur.name), head = title + '_控え_';
+        return driveQ(base, fields, 'createdTime desc').then(function (fs) {
+          return fs.filter(function (f) { return f.name.indexOf(head) === 0 || (fileTitle(f.name) === title && fileDate(f.name).length === 14); });
+        });
       });
     }).then(function (fs) {
       return fs.map(function (f) {
-        var t = new Date(f.createdTime || f.modifiedTime || 0).getTime();
-        return { kind: 'backup', id: f.id, name: f.name, time: t, size: f.size, by: (f.lastModifyingUser && f.lastModifyingUser.displayName) || '',
-          rev: (f.appProperties && f.appProperties.md2pdfBackupRev) || '', label: fmtTime(f.createdTime || f.modifiedTime) + ' の上書き前（控え）' };
+        var ap = f.appProperties || {};
+        var made = new Date(f.createdTime || f.modifiedTime || 0).getTime();
+        // その版の日時（v6.32 から）。v6.31 までの控えは、上書きした日時しか分からない
+        var at = (ap.md2pdfBackupAt && new Date(ap.md2pdfBackupAt).getTime()) || (f.name.indexOf('_控え_') < 0 ? oldNameTime(f.name) : 0);
+        return { kind: 'backup', id: f.id, name: f.name, time: at || made, size: f.size, by: (f.lastModifyingUser && f.lastModifyingUser.displayName) || '',
+          rev: ap.md2pdfBackupRev || '', label: at ? fmtTime(at) + ' の版（99.old）' : fmtTime(made) + ' の上書き前（99.old）' };
       });
     });
   }
@@ -6877,11 +6999,12 @@ function greet(name) {
     }
     if (local) downloadBlob(blob, fileName);
     setStatus(label + 'を Google Drive に保存中...');
-    var folder = curFolderId(), moved = 0;
-    // 前の版は 99.old へ移してから、新しいファイルを作る（移せないときは上書き）
-    return archiveOld(folder, fileName, null).then(function (n) { moved = n; return driveCreateBlob(fileName, blob, mime, folder); },
-      function () { return driveUpload(fileName, blob, mime, folder); }).then(function () {
-      setStatus(label + 'を Google Drive の記事と同じフォルダに保存しました' + (moved ? '（前の版は 99.old に移動）' : '') + (local ? '（ローカルにもダウンロード）' : '') + ': ' + fileName);
+    var folder = curFolderId(), moved = 0, oldName = '', over = false;
+    // 旧ファイルは 99.old へ移してから（タイトル_yyyymmddhhmmss.拡張子）、新しいファイルを作る（移せないときは、同じファイルに上書き）
+    return archiveOld(folder, fileName, null).then(function (n) { moved = n; oldName = oldLastNames[0] || ''; return driveCreateBlob(fileName, blob, mime, folder); },
+      function () { return driveUpload(fileName, blob, mime, folder).then(function (j) { over = !!(j && j.updated); return j; }); }).then(function () {
+      setStatus(label + 'を Google Drive の記事と同じフォルダに保存しました' + (moved ? '（旧ファイルは 99.old/' + oldName + ' に移動）' : over ? '（旧ファイルを 99.old に移せなかったため、同じファイルに上書き）' : '') +
+        (local ? '（ローカルにもダウンロード）' : '') + ': ' + fileName);
     }).catch(function (e) {
       if (!local) downloadBlob(blob, fileName);
       setStatus(label + 'を Google Drive に保存できなかったため、ローカルにダウンロードしました: ' + fileName + '（' + ((e && e.message) || e) + '）');
