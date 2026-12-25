@@ -1478,6 +1478,16 @@ function greet(name) {
     rvRefresh();
   }
 
+  /* 保存のあと、「※」行のつなぎ直しが必要なら画面を描き直す（開き直さなくても正しい行間で見える） */
+  function refreshNoteLines() {
+    var md = mdEl.value;
+    if (!md || mergeNoteLines(md) === md) return;
+    var sc = [], el = pvEl;
+    while (el) { sc.push([el, el.scrollTop]); el = el.parentElement; }
+    renderPreview(md);
+    sc.forEach(function (x) { x[0].scrollTop = x[1]; });
+  }
+
   /* ---------- helpers ---------- */
   function debounce(fn, ms) {
     var timer = null;
@@ -1795,7 +1805,7 @@ function greet(name) {
       else if (act === 'open-local') document.getElementById('btn-open').click();
       else if (act === 'save-md') {
         if (lib.current) libUpdate();   // Google Drive のファイルに上書き
-        else { flushAll(); downloadBlob(new Blob([mdEl.value], { type: 'text/markdown;charset=utf-8' }), (getBaseName() || 'document') + '.md'); setStatus('Markdown をダウンロードしました'); }
+        else { flushAll(); downloadBlob(new Blob([mdEl.value], { type: 'text/markdown;charset=utf-8' }), (getBaseName() || 'document') + '.md'); refreshNoteLines(); setStatus('Markdown をダウンロードしました'); }
       } else if (act === 'save-pdf') savePdf();
       else if (act === 'save-docx') saveDocx();
     });
@@ -3254,6 +3264,7 @@ function greet(name) {
     return libWriteDated(cur, text).then(function (newMeta) {
       if (!newMeta) { setStatus('保存をやめました（一覧から開き直すと最新の内容を確認できます）'); return; }
       libAdopt(newMeta, text);
+      refreshNoteLines();
       return libReload(true).then(libLoadVersions).then(function () {
         setStatus('保存しました: ' + newMeta.name + '（前の内容は履歴に残しました）');
       });
