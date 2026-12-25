@@ -1263,29 +1263,50 @@ function greet(name) {
     }
   });
 
-  /* 箇条書きの中の「※」行は、前の項目に続く行にする（●を付けない） */
+  /* 箇条書きの中の「※」行は、前の項目に続く行にする（●を付けない・行間も詰める） */
   function mergeNoteLines(md) {
-    var lines = String(md || '').split('\n'), out = [], fence = null, col = -1;
+    var lines = String(md || '').split('\n'), out = [], fence = null, col = -1, joined = false;
+    var LI = /^( *)([-*+]|\d{1,9}[.)])([ \t]+)(.*)$/, NOTE = /^[※＊]/;
+    function lstrip(t) { return t.replace(/^[\s\u3000]+/, ''); }
+    function sandwiched(i) {   // ※行のあとに、空行をはさんで箇条書きが続くか
+      for (var j = i + 1; j < lines.length; j++) {
+        var t = lstrip(lines[j]);
+        if (!t || NOTE.test(t)) continue;
+        return LI.test(lines[j]);
+      }
+      return false;
+    }
+    function attach(body) {
+      while (out.length && !out[out.length - 1].trim()) out.pop();
+      out[out.length - 1] = out[out.length - 1].replace(/[ \t]+$/, '') + '  ';
+      out.push(new Array(col + 1).join(' ') + '\u3000' + body.replace(/[ \t]+$/, ''));
+      joined = true;
+    }
     for (var i = 0; i < lines.length; i++) {
       var line = lines[i];
       var f = /^ {0,3}(`{3,}|~{3,})/.exec(line);
       if (f) {
         if (fence === null) fence = f[1].charAt(0); else if (f[1].charAt(0) === fence) fence = null;
-        out.push(line); col = -1; continue;
+        out.push(line); col = -1; joined = false; continue;
       }
       if (fence !== null) { out.push(line); continue; }
-      var m = /^( *)([-*+]|\d{1,9}[.)])([ \t]+)(.*)$/.exec(line);
+      var prevBlank = !out.length || !out[out.length - 1].trim();
+      var m = LI.exec(line);
       if (m) {
-        var body = m[4].replace(/^[\s\u3000]+/, '');
-        if (col >= 0 && /^[※＊]/.test(body) && out.length && out[out.length - 1].trim()) {
-          out[out.length - 1] = out[out.length - 1].replace(/[ \t]+$/, '') + '  ';
-          out.push(new Array(col + 1).join(' ') + '\u3000' + body);
-          continue;
-        }
+        var body = lstrip(m[4]);
+        if (col >= 0 && NOTE.test(body) && !prevBlank) { attach(body); continue; }
+        if (joined) while (out.length && !out[out.length - 1].trim()) out.pop();   // ※行のあとの空行を詰める
+        joined = false;
         col = m[1].length + m[2].length + m[3].length;
         out.push(line); continue;
       }
-      if (line.trim() && !/^\s/.test(line) && (!out.length || !out[out.length - 1].trim())) col = -1;
+      var note = lstrip(line);
+      if (col >= 0 && out.length && NOTE.test(note) && (/^[ \t]/.test(line) || !prevBlank || sandwiched(i))) {
+        attach(note); continue;
+      }
+      if (!note) { out.push(line); continue; }
+      if (!/^\s/.test(line) && prevBlank) col = -1;
+      joined = false;
       out.push(line);
     }
     return out.join('\n');
