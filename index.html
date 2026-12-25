@@ -1609,10 +1609,37 @@ function greet(name) {
     e.preventDefault();
     var cd = e.clipboardData || window.clipboardData;
     var text = cd ? cd.getData('text/plain') : '';
+    pasteKeepRules();
     document.execCommand('insertText', false, text);
     // 箇条書きに「※」行を貼り付けたときは、すぐに前の項目につなぎ直して描き直す
     if (/[※＊]/.test(text)) setTimeout(function () { pasteNoteFix(text); }, 0);
   });
+  // 選択が段落の外の区切り線・見出しまでかかっていたら、その手前までにする（区切り線が消えないように）
+  function pasteKeepRules() {
+    var sel = window.getSelection();
+    if (!sel.rangeCount) return;
+    var r = sel.getRangeAt(0);
+    if (r.collapsed) return;
+    function top(n) { while (n && n.parentNode !== pvEl) n = n.parentNode; return n; }
+    var a = r.startContainer === pvEl ? pvEl.childNodes[r.startOffset] : top(r.startContainer);
+    var b = r.endContainer === pvEl ? pvEl.childNodes[Math.max(0, r.endOffset - 1)] : top(r.endContainer);
+    if (!a || !b || a === b) return;
+    var stop = null;
+    for (var n = a.nextSibling; n; n = n.nextSibling) {
+      if (n.nodeType === 1 && /^(HR|H[1-6])$/.test(n.nodeName)) { stop = n; break; }
+      if (n === b) break;
+    }
+    if (!stop && b.nodeType === 1 && /^(HR|H[1-6])$/.test(b.nodeName)) stop = b;
+    if (!stop) return;
+    var prev = stop.previousSibling;
+    while (prev && prev.nodeType === 3 && !prev.nodeValue.trim()) prev = prev.previousSibling;
+    if (!prev) return;
+    var nr = document.createRange();
+    nr.setStart(r.startContainer, r.startOffset);
+    nr.setEnd(prev, prev.nodeType === 3 ? prev.nodeValue.length : prev.childNodes.length);
+    if (nr.collapsed) return;
+    sel.removeAllRanges(); sel.addRange(nr);
+  }
   function pasteNoteFix(text) {
     flushAll();
     var md = mdEl.value, fixed = mergeNoteLines(md);
